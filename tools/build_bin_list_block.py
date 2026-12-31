@@ -20,7 +20,8 @@ File format (little-endian):
 
 k (BLOOM_K) and the FNV-1a hashing MUST match src/main.cpp.
 
-Usage: build_bin_list_block.py [out.bin] [--bits N] [src ...]
+Usage: build_bin_list_block.py [out.bin] [--bits N] [--max-bytes N] [src ...]
+  --max-bytes lowers bits/domain (never below 10) until the blob fits the budget.
   With no sources given it downloads a curated multi-list set (StevenBlack base +
   Hagezi Ultimate + OISD Big). Pass your own URLs/files to override.
 """
@@ -29,6 +30,7 @@ import sys, os, math, urllib.request
 
 BLOOM_K = 7            # hash functions -- must match firmware
 BITS_PER = 12          # m/n  -> ~0.33% false positive at k=7 (10 -> ~0.82%)
+MIN_BITS = 10          # --max-bytes floor (~0.82% false positive)
 HASH_BYTES = 5         # retained only for the (unused) compatibility note
 FNV_OFFSET = 0xcbf29ce484222325
 FNV_PRIME  = 0x100000001b3
@@ -174,6 +176,13 @@ def main():
         if not (1 <= bits_per <= 64):
             sys.exit('build_bin_list_block: --bits must be 1..64')
         del raw[i:i + 2]
+    max_bytes = None
+    if '--max-bytes' in raw:
+        i = raw.index('--max-bytes')
+        if i + 1 >= len(raw) or not raw[i + 1].isdigit():
+            sys.exit('build_bin_list_block: --max-bytes needs an integer')
+        max_bytes = int(raw[i + 1])
+        del raw[i:i + 2]
     regex_files = []
     while '--regex' in raw:                 # extra hostname-regex sources (one pattern/line)
         i = raw.index('--regex')
@@ -240,6 +249,8 @@ def main():
                 elif d:
                     bad += 1
                 continue
+            if s.startswith('*.'):          # wildcard-domain format (OISD): the suffix walk covers subdomains
+                s = s[2:]
             if s.startswith(('@@', '|')) or any(c in s for c in '^$*'):
                 skipped += 1
                 continue
@@ -291,17 +302,6 @@ def main():
     if bad:
         print(f'rejected entries : {bad:,} (not a valid hostname)', file=sys.stderr)
 
-    n = len(domains)
-    m_bytes = max(1, (n * bits_per + 7) // 8)
-    m = m_bytes * 8                       # firmware derives m the same way: size*8
-    bits = bytearray(m_bytes)
-    for d in domains:
-        h = fnv64(d.encode())
-        a = (h >> 32) & 0xFFFFFFFF
-        b = h & 0xFFFFFFFF
-        for i in range(BLOOM_K):
-            bit = ((a + i * b) & 0xFFFFFFFF) % m
-            bits[bit >> 3] |= 1 << (bit & 7)
     rx = sorted(regexes)
     # The firmware keeps a bounded number of patterns, each bounded in length (ESP8266:
     # 16 x 96 B; ESP32: 64 x 128 B — src/main.cpp MAX_RGX/RGX_MAXLEN). Records past those
@@ -312,13 +312,30 @@ def main():
         print(f'  !! regex limits: {len(rx)} patterns, {n_long} of them >=96 B — the ESP8266 keeps '
               f'only the first 16 of <=96 B (ESP32: 64 x 128)', file=sys.stderr)
     gafam_blobs = [] if NO_GAFAM else [make_bloom(s, max(8, bits_per)) for s in GAFAM]
+    n = len(domains)
+    if max_bytes is not None and n:
+        overhead = 8                                                        # BLM1 header
+        if rx or gafam_blobs:
+            overhead = 18 + sum(2 + len(p.encode()) for p in rx)            # BLM2 + RGX1
+            if gafam_blobs:
+                overhead += 4 + sum(2 + len(gb) for gb in gafam_blobs)      # GAFM
+        fit = max(0, max_bytes - overhead) * 8 // n
+        if fit < min(MIN_BITS, bits_per):
+            sys.exit(f'build_bin_list_block: {n:,} domains cannot fit {max_bytes:,} bytes '
+                     f'at >= {min(MIN_BITS, bits_per)} bits/domain — trim the sources')
+        if fit < bits_per:
+            print(f'size budget      : {bits_per} -> {fit} bits/domain to fit {max_bytes:,} bytes', file=sys.stderr)
+            bits_per = fit
+    bits = make_bloom(domains, bits_per)
+    m_bytes = len(bits)
+    m = m_bytes * 8                       # firmware derives m the same way: size*8
     blob = bytearray()
     if rx or gafam_blobs:
         # BLM2: explicit bitmap size so extra sections can follow it.
         #   'BLM2' | u32 n | u32 bitmap_bytes | bitmap
         #          | 'RGX1' | u16 count | (u16 len + pat)*          (hostname regexes; count may be 0)
         #          | 'GAFM' | 5 x (u16 bytes + bitmap)              (G/A/F/Amazon/Microsoft blooms)
-        blob += b'BLM2' + n.to_bytes(4, 'little') + m_bytes.to_bytes(4, 'little') + bytes(bits)
+        blob += b'BLM2' + n.to_bytes(4, 'little') + m_bytes.to_bytes(4, 'little') + bits
         blob += b'RGX1' + len(rx).to_bytes(2, 'little')
         for p in rx:
             b = p.encode()
@@ -328,7 +345,7 @@ def main():
             for gb in gafam_blobs:
                 blob += len(gb).to_bytes(2, 'little') + gb
     else:
-        blob += b'BLM1' + n.to_bytes(4, 'little') + bytes(bits)
+        blob += b'BLM1' + n.to_bytes(4, 'little') + bits
     tmp = out + '.tmp'
     with open(tmp, 'wb') as f:   # atomic: an interrupted run must not leave a short blob in place
         f.write(blob)

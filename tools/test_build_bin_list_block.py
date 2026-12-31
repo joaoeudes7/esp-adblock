@@ -54,6 +54,37 @@ class TestBloom(unittest.TestCase):
             self.assertFalse(member(bm, m, "definitely-not-in-the-list.example"))
 
 
+class TestWildcardDomains(unittest.TestCase):
+    def test_leading_wildcard_is_a_domain(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, out = os.path.join(d, "s.txt"), os.path.join(d, "b.bin")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write("*.ads.example.com\n*.foo.*.example.net\n*.gif\n")
+            r = subprocess.run([sys.executable, BUILD, out, src, "--no-gafam"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            data = open(out, "rb").read()
+            self.assertEqual(struct.unpack("<I", data[4:8])[0], 1)
+            self.assertTrue(member(data[8:], (len(data) - 8) * 8, "ads.example.com"))
+
+
+class TestMaxBytes(unittest.TestCase):
+    def test_lowers_bits_then_fails_below_floor(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, out = os.path.join(d, "s.txt"), os.path.join(d, "b.bin")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write("".join(f"h{i}.example\n" for i in range(1000)))
+
+            def run(cap):
+                return subprocess.run(
+                    [sys.executable, BUILD, out, src, "--no-gafam", "--max-bytes", str(cap)],
+                    capture_output=True, text=True)
+
+            r = run(1400)                                  # 12 bits would be 1508 bytes
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertLessEqual(os.path.getsize(out), 1400)
+            self.assertNotEqual(run(1000).returncode, 0)   # below 10 bits/domain
+
+
 def _load():
     import importlib.util
     spec = importlib.util.spec_from_file_location("bb", BUILD)

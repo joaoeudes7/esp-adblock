@@ -29,7 +29,7 @@ jobs:
       - name: Build default blocklist (fails if any source is unreachable)
         run: |
           set -o pipefail
-          python3 tools/build_bin_list_block.py blocklist.bin 2>&1 | tee build.log
+          python3 tools/build_bin_list_block.py blocklist.bin --max-bytes 949999 2>&1 | tee build.log
       - name: Sanity checks (BLM1/BLM2)
         run: |
           size=$(stat -c%s blocklist.bin)
