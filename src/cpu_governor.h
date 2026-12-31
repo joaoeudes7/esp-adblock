@@ -56,7 +56,7 @@ inline void checkIdle() {
       cpu_gov_setMhz(fastMhz());
       fast() = true;
     }
-  } else if (age > IDLE_MS && fast()) {
+  } else if (age > IDLE_MS && fast() && fastMhz() > SLOW_MHZ) {
     cpu_gov_setMhz(SLOW_MHZ);
     fast() = false;
   }

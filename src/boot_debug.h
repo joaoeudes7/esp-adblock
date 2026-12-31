@@ -168,7 +168,7 @@ static void bootDbgNoteHeap(uint32_t h, uint8_t ctx) {
   bdrCtx = ctx;
   // Persist a near-OOM dip quickly instead of waiting for the 5-min heartbeat. The 1 KB step
   // keeps flash writes rare while still leaving a trail of a fast leak right up to the crash.
-  if (bdrSavedHmin - h >= 1024) bdrDirty = true;
+  if (bdrSavedHmin > h && bdrSavedHmin - h >= 1024) bdrDirty = true;
 }
 static void bootDbgTick(bool netUp) {
   if (netUp && !bdrNet) { // start SNTP lazily, once the link is actually up

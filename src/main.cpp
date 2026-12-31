@@ -243,8 +243,8 @@ static cc::TcpRelay tcpRelay;
 static cc::DeferredFlag statsSaveReq; // dirty flag consumed by loop() when idle
 
 // Bloom filter: the bitmap lives in flash (after an 8-byte header), so RAM use is
-// O(1) in the number of blocked domains — that is the whole point vs the old
-// sorted-hash blob (which needed 20 KB of index on the ESP32 and log2(n) reads).
+// O(1) in the number of blocked domains while lookups stay a constant number of
+// flash reads (no per-domain index or binary search in RAM).
 static uint32_t bloomM = 0;              // bitmap bit count
 static uint32_t bloomBase = 8;           // bitmap offset in the file: 8 (BLM1) or 12 (BLM2)
 static const uint8_t BLOOM_K = 7;        // hash functions (match tools/build_bin_list_block.py)
@@ -636,11 +636,24 @@ static void rlErase(String* a, int& n, const String& v) {
     }
 }
 
+static bool isRuleTokenSafe(const String& s) {
+  for (size_t i = 0; i < s.length(); i++) {
+    uint8_t ch = (uint8_t)s[i];
+    if (ch < 0x21 || ch > 0x7e) return false; // reject spaces, control chars (\r/\n), non-ASCII
+  }
+  return true;
+}
+static bool hasCtrlChar(const String& s) {
+  for (size_t i = 0; i < s.length(); i++)
+    if ((uint8_t)s[i] < 0x20) return true;
+  return false;
+}
+
 static bool addBlock(String d, bool persist = true) {
   d.trim();
   d.toLowerCase();
   if (d.startsWith("www.")) d = d.substring(4);
-  if (d.indexOf('.') < 0) return false;
+  if (d.indexOf('.') < 0 || !isRuleTokenSafe(d)) return false;
   if (!rlPush(blockDom, numBlock, MAX_CUSTOM, d)) return false;
   if (persist) saveRules();
   return true;
@@ -660,7 +673,7 @@ static bool addAllow(String d, bool persist = true) {
   d.trim();
   d.toLowerCase();
   if (d.startsWith("www.")) d = d.substring(4);
-  if (d.indexOf('.') < 0) return false;
+  if (d.indexOf('.') < 0 || !isRuleTokenSafe(d)) return false;
   if (!rlPush(allowDom, numAllow, MAX_ALLOW, d)) return false;
   if (persist) saveRules();
   return true;
@@ -697,7 +710,7 @@ static void addTempAllow(String d, uint32_t ms) {
 static bool addKeyword(String t, bool persist = true) {
   t.trim();
   t.toLowerCase();
-  if (t.indexOf('.') >= 0) return false;
+  if (t.indexOf('.') >= 0 || !isRuleTokenSafe(t)) return false;
   if (!rlPush(kwDom, numKw, MAX_KW, t)) return false;
   if (persist) saveRules();
   return true;
@@ -705,7 +718,7 @@ static bool addKeyword(String t, bool persist = true) {
 static bool addWild(String p, bool persist = true) {
   p.trim();
   p.toLowerCase();
-  if (p.indexOf('*') < 0 || p.indexOf('.') < 0) return false;
+  if (p.indexOf('*') < 0 || p.indexOf('.') < 0 || !isRuleTokenSafe(p)) return false;
   if (!rlPush(wildDom, numWild, MAX_WILD, p)) return false;
   if (persist) saveRules();
   return true;
@@ -1100,7 +1113,7 @@ static bool setHost(String n, String a) {
   if (n.startsWith("www.")) n = n.substring(4);
   a.trim();
   IPAddress ip;
-  if (!n.length() || n.length() > 39 || n.indexOf('.') < 0 || !ip.fromString(a)) return false;
+  if (!n.length() || n.length() > 39 || n.indexOf('.') < 0 || !isRuleTokenSafe(n) || !ip.fromString(a)) return false;
   for (int i = 0; i < numHosts; i++)
     if (n.equalsIgnoreCase(localHosts[i].name)) {
       localHosts[i].ip = (uint32_t)ip;
@@ -1228,7 +1241,7 @@ static Dev* getClient(uint32_t ip) {
   }
   int oldest = 0; // full: evict the least-recently-seen
   for (int i = 1; i < numClients; i++)
-    if (clients[i].lastSeen < clients[oldest].lastSeen) oldest = i;
+    if ((int32_t)(clients[i].lastSeen - clients[oldest].lastSeen) < 0) oldest = i;
   Dev* c = &clients[oldest];
   c->ip = ip;
   c->blocked = c->allowed = 0;
@@ -1266,7 +1279,7 @@ static int buildAnswer(int qend, IPAddress ip, uint16_t qtype) {
 }
 // #12 DNS-rebinding guard: a public name must not resolve to a private/reserved address.
 static bool isPrivateIP(const uint8_t* p) {
-  if (p[0] == 10 || p[0] == 127 || p[0] >= 224) return true;
+  if (p[0] == 0 || p[0] == 10 || p[0] == 127 || p[0] >= 224) return true;
   if (p[0] == 192 && p[1] == 168) return true;
   if (p[0] == 172 && p[1] >= 16 && p[1] <= 31) return true;
   if (p[0] == 169 && p[1] == 254) return true;
@@ -1302,25 +1315,14 @@ static bool isPrivateIP6(const uint8_t* p) {
   if (mapped) return isPrivateIP(p + 12);
   return false;
 }
+static int skipName(const uint8_t* p, int n, int off);
 static bool answerHasPrivateIP(const uint8_t* p, int n, int qend) {
+  if (n < 12) return false;
   int i = qend;
   uint16_t ancount = (p[6] << 8) | p[7];
   for (int a = 0; a < ancount && a < 32; a++) {
-    if (i + 2 > n) break;
-    if ((p[i] & 0xC0) == 0xC0) i += 2;
-    else {
-      bool ptr = false;
-      while (i < n && p[i]) {
-        if (p[i] & 0xC0) {
-          i += 2;
-          ptr = true;
-          break;
-        }
-        i += 1 + p[i];
-      }
-      if (!ptr && i < n) i += 1;
-    }
-    if (i + 10 > n) break;
+    i = skipName(p, n, i);
+    if (i < 0 || i + 10 > n) break;
     uint16_t type = (p[i] << 8) | p[i + 1], rdlen = (p[i + 8] << 8) | p[i + 9];
     int rdata = i + 10;
     if (rdata + rdlen > n) break;
@@ -1354,6 +1356,8 @@ static void pushBlocked(const char* host, uint32_t cip) {
   e.host[sizeof(e.host) - 1] = 0;
 }
 static size_t parseQuery(const uint8_t* pkt, int len, char* out, uint16_t* qtype, int* qend) {
+  out[0] = 0;
+  *qend = -1;
   if (len < 13) return 0;
   int i = 12;
   size_t o = 0;
@@ -1449,11 +1453,12 @@ static uint32_t answerTTL(const uint8_t* p, int n, int qend) {
   else {
     bool ptr = false;
     while (i < n && p[i] != 0) {
-      if (p[i] & 0xC0) {
+      if ((p[i] & 0xC0) == 0xC0) {
         i += 2;
         ptr = true;
         break;
       }
+      if (p[i] & 0xC0) return 60;
       i += 1 + p[i];
     }
     if (!ptr && i < n) i += 1;
@@ -1470,6 +1475,7 @@ static int skipName(const uint8_t* p, int n, int off) {
     uint8_t l = p[off];
     if (l == 0) return off + 1;
     if ((l & 0xC0) == 0xC0) return (off + 2 <= n) ? off + 2 : -1;
+    if (l & 0xC0) return -1; // reserved/extended label type
     off += 1 + l;
   }
   return -1;
@@ -1523,6 +1529,7 @@ static int readName(const uint8_t* p, int n, int off, char* out, int outSz) {
       off = ((l & 0x3F) << 8) | p[off + 1];
       continue;
     }
+    if (l & 0xC0) return -1;        // reserved/extended label type
     if (off + 1 + l > n) return -1; // label extends past the packet
     if (o + (o ? 1 : 0) + l + 1 > outSz) return -1;
     if (o) out[o++] = '.';
@@ -1535,9 +1542,10 @@ static int readName(const uint8_t* p, int n, int off, char* out, int outSz) {
 // reply as blocked. Trackers hide behind a first-party CNAME (tracker.site.com -> vendor.tracker.com);
 // the client only queried the site's own name, which a plain DNS lookup never matches.
 static bool cnameBlocked(const uint8_t* p, int n, int qend, char* out, int outSz) {
+  if (n < 12) return false;
   int an = (p[6] << 8) | p[7];
   int off = qend;
-  for (int i = 0; i < an; i++) {
+  for (int i = 0; i < an && i < 32; i++) {
     off = skipName(p, n, off);
     if (off < 0 || off + 10 > n) return false;
     uint16_t type = (p[off] << 8) | p[off + 1];
@@ -1648,7 +1656,8 @@ static void pollUpstream() {
     }
     noteGeo(buf, n, f.qend);             // estimated destination, before the TTL rewrite
     clampTTL(buf, n, f.qend, TTL_CLAMP_S); // fast policy changes (clients cache answers)
-    if (f.key && n <= RESP_MAX) { // cache the reply (TTL-clamped)
+    uint8_t rcode = buf[3] & 0x0F;
+    if (f.key && n <= RESP_MAX && blockingActiveFor(f.cip) && !(buf[2] & 0x02) && (rcode == 0 || rcode == 3)) { // cache NOERROR/NXDOMAIN non-truncated replies
       RespCache<RESP_CACHE_N, RESP_MAX>::Entry* s = respCache.insert(f.key, millis());
       s->key = f.key;
       s->expiry = millis() + answerTTL(buf, n, f.qend) * 1000UL;
@@ -1764,8 +1773,9 @@ static bool handleDns() {
     if (qlen < 13) continue;
     char domain[256];
     uint16_t qtype = 0;
-    int qend = qlen;
+    int qend = -1;
     size_t dl = parseQuery(buf, qlen, domain, &qtype, &qend);
+    if (qend < 0) continue; // malformed question section
     // #12: only answer clients on our own subnet (check before allocating a client slot).
     const uint32_t mask = (uint32_t)WiFi.subnetMask();
     if (((uint32_t)cip & mask) != ((uint32_t)WiFi.localIP() & mask)) continue;
@@ -1826,12 +1836,24 @@ static int tcpResolve(void* user, const IPAddress& peer, uint8_t* msg, int len, 
   // would send the query bytes back. The whole call is one poll() step, so no yield.
   if (len <= 0 || len > (int)sizeof(buf)) return -1;
   memcpy(buf, msg, len);
+  const uint32_t mask = (uint32_t)WiFi.subnetMask();
+  if (((uint32_t)peer & mask) != ((uint32_t)WiFi.localIP() & mask)) return -1;
   char domain[256];
   uint16_t qtype = 0;
-  int qe = len;
+  int qe = -1;
   size_t dl = parseQuery(buf, len, domain, &qtype, &qe);
+  if (qe < 0) return -1;
   *qend = qe;
-  int rlen = localAnswer(getClient((uint32_t)peer), (uint32_t)peer, domain, dl, qtype, qe);
+  Dev* c = getClient((uint32_t)peer);
+  const uint32_t nowq = millis();
+  if (c) {
+    if (nowq - c->win > 1000) {
+      c->win = nowq;
+      c->qps = 0;
+    }
+    if (++c->qps > 200) return -1;
+  }
+  int rlen = localAnswer(c, (uint32_t)peer, domain, dl, qtype, qe);
   if (rlen > 0 && rlen <= (int)sizeof(buf)) memcpy(msg, buf, rlen);
   return rlen;
 }
@@ -1919,6 +1941,7 @@ static bool setClientName(const char* ips, String name) {
   IPAddress ip;
   if (!ip.fromString(ips)) return false;
   name.trim();
+  if (hasCtrlChar(name)) return false;
   if (name.length() > 31) name = name.substring(0, 31);
   for (int i = 0; i < numNames; i++)
     if (clientNames[i].ip == (uint32_t)ip) {
@@ -1939,6 +1962,7 @@ static bool setClientName(const char* ips, String name) {
 }
 static String jesc(const String& s) {
   String o;
+  o.reserve(s.length());
   for (char ch : s) {
     if ((uint8_t)ch < 0x20) continue;
     if (ch == '"' || ch == '\\') o += '\\';
@@ -1978,10 +2002,10 @@ static String htmlEscape(const String& s) {
 
 // Security headers applied to every HTML/JSON response (no TLS here, so no HSTS — it would
 // be meaningless/ignored over plain HTTP). The dashboard inlines its icons and loads Alpine
-// from unpkg (the browser caches it) and probes *.dnscheck (connect-src http:); the block page
-// is inline-only. Alpine's CSP build interprets directives without eval — so no 'unsafe-eval'
+// from unpkg (the browser caches it), probes *.dnscheck (connect-src http:) and downloads
+// blocklists over https; the block page is inline-only. Alpine's CSP build interprets directives without eval — so no 'unsafe-eval'
 // here. Keep this host in sync with the <script src> in web/index.html.
-#define CSP_APP "default-src 'none'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline'; img-src 'self' data: https://icons.duckduckgo.com; connect-src 'self' http:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+#define CSP_APP "default-src 'none'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline'; img-src 'self' data: https://icons.duckduckgo.com; connect-src 'self' http: https:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 #define CSP_BLOCK "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 // 0 off · 1 basic (nosniff, X-Frame-Options, Referrer-Policy) · 2 standard (+Permissions-Policy,
 // X-Robots-Tag, X-DNS-Prefetch-Control, X-Permitted-Cross-Domain-Policies, CSP) · 3 strict (+COOP/CORP).
@@ -2015,6 +2039,9 @@ static void askAuth() {
                             "<p>No prompt appeared? Reload this page.</p></body>");
 }
 static void handleStats() {
+  // Signed delta: a pause that just expired must read 0, not wrap around.
+  const int32_t resumeMs = !blockingOn && resumeAt ? (int32_t)(resumeAt - millis()) : 0;
+  const uint32_t resumeInSec = resumeMs > 0 ? resumeMs / 1000 : 0;
   if (!web.authenticate(WEB_USER, WEB_PASS)) {
     askAuth();
     return;
@@ -2064,7 +2091,7 @@ static void handleStats() {
        ",\"hctx\":" + stMinHeapCtx + ",\"uptime\":\"" + ut + "\"" +
        ",\"upat\":" + (lastUpdateMs ? (uint32_t)((millis() - lastUpdateMs) / 1000) : 0) +
        ",\"blocking\":" + (blockingOn ? "true" : "false") +
-       ",\"resumeIn\":" + (uint32_t)(!blockingOn && resumeAt ? (resumeAt - millis()) / 1000 : 0) +
+       ",\"resumeIn\":" + resumeInSec +
        ",\"defcreds\":" + (strcmp(WEB_PASS, "change-me-please") == 0 ? "true" : "false") +
        ",\"bmode\":" + blockMode + ",\"bttl\":" + blockTtl + ",\"v4only\":" + (ipv4Only ? "true" : "false") + ",\"kw\":" + (keywordBlock ? "true" : "false") + ",\"rb\":" + (rebindGuard ? "true" : "false") + ",\"ss\":" + safeSearchMask + ",\"ssid\":\"" + jesc(WiFi.SSID()) + "\",\"proxy\":\"" + jesc(proxyAddr) + "\"" +
        ",\"clients\":[";
@@ -2246,8 +2273,11 @@ static int dohForward(int qlen) {
   int n = 0;
   while ((uint32_t)(millis() - t0) < 2000) {
     int sz = u.parsePacket();
-    if (sz <= 0) continue;
-    if (sz > (int)sizeof(buf)) { // don't relay a truncated reply
+    if (sz <= 0) {
+      delay(1);
+      continue;
+    }
+    if (!(u.remoteIP() == upstreamIP && u.remotePort() == UPSTREAM_PORT) || sz > (int)sizeof(buf)) { // ignore spoofs / truncated replies
       udpDrop(u);
       continue;
     }
@@ -2272,11 +2302,20 @@ static void handleDoh() {
     web.send(400, "text/plain", "bad dns query");
     return;
   }
+  uint32_t cip = (uint32_t)web.client().remoteIP();
+  const uint32_t mask = (uint32_t)WiFi.subnetMask();
+  if ((cip & mask) != ((uint32_t)WiFi.localIP() & mask)) {
+    web.send(403, "text/plain", "forbidden");
+    return;
+  }
   char domain[256];
   uint16_t qtype = 0;
-  int qend = qlen;
+  int qend = -1;
   size_t dl = parseQuery(buf, qlen, domain, &qtype, &qend);
-  uint32_t cip = (uint32_t)web.client().remoteIP();
+  if (qend < 0) {
+    web.send(400, "text/plain", "bad dns query");
+    return;
+  }
   int rlen = localAnswer(getClient(cip), cip, domain, dl, qtype, qend); // block/local/safesearch
   if (rlen == 0) {
     uint16_t oid = (buf[0] << 8) | buf[1];
@@ -2285,7 +2324,8 @@ static void handleDoh() {
       buf[0] = oid >> 8;
       buf[1] = oid & 0xFF; // DoH reply must echo the request txid
       char cn[256];
-      if (blockingActiveFor(cip) && cnameBlocked(buf, rlen, qend, cn, sizeof(cn))) { // same defenses as the UDP path
+      if ((rebindGuard && answerHasPrivateIP(buf, rlen, qend)) ||
+          (blockingActiveFor(cip) && cnameBlocked(buf, rlen, qend, cn, sizeof(cn)))) { // same defenses as the UDP path
         buf[2] = 0x81;
         buf[3] = 0x83;
         buf[6] = buf[7] = buf[8] = buf[9] = buf[10] = buf[11] = 0;
@@ -2314,8 +2354,13 @@ static void handleSetProxy() {
     p.trim();
     if (p.length()) { // must be host:port — it is interpolated into the PAC JavaScript
       int colon = p.lastIndexOf(':');
-      bool bad = colon <= 0 || colon == (int)p.length() - 1 || p.length() > 64 ||
-                 p.substring(colon + 1).toInt() <= 0;
+      bool bad = colon <= 0 || colon == (int)p.length() - 1 || p.length() > 64;
+      for (size_t i = colon + 1; !bad && i < p.length(); i++)
+        if (!isdigit((unsigned char)p[i])) bad = true;
+      if (!bad) {
+        long port = p.substring(colon + 1).toInt();
+        if (port <= 0 || port > 65535) bad = true;
+      }
       for (size_t i = 0; !bad && i < p.length(); i++)
         if (!isalnum((unsigned char)p[i]) && p[i] != '.' && p[i] != '-' && p[i] != ':' && p[i] != '_') bad = true;
       if (bad) {
@@ -2485,7 +2530,11 @@ static uint32_t loadRegexSection(uint32_t off) { // returns the offset just past
     uint8_t lb[2];
     if (blocklist.read(lb, 2) != 2) break;
     uint16_t len = (uint16_t)(lb[0] | (lb[1] << 8));
-    if (len == 0 || len >= RGX_MAXLEN || numRgx >= MAX_RGX) { blocklist.seek(blocklist.position() + len); continue; }
+    if (len == 0 || len >= RGX_MAXLEN || numRgx >= MAX_RGX) {
+      size_t nextPos = blocklist.position() + len;
+      if (nextPos > blocklist.size() || !blocklist.seek(nextPos)) break;
+      continue;
+    }
     if (blocklist.read((uint8_t*)rgxPat[numRgx], len) != len) break;
     rgxPat[numRgx][len] = 0;
     numRgx++;
@@ -2513,6 +2562,9 @@ static void loadGafamSection(uint32_t off) {
   gafamOk = true;
 }
 static void reopenBlocklist() {
+  if (blocklist) blocklist.close();
+  gafamOk = false;
+  for (int i = 0; i < 5; i++) { gafamOff[i] = 0; gafamLen[i] = 0; }
   blocklist = LittleFS.open(BLOCKLIST_PATH, "r");
   if (!blocklist) blocklist = LittleFS.open("/blocklist.old", "r"); // interrupted swap
   numHashes = 0;
@@ -2524,7 +2576,8 @@ static void reopenBlocklist() {
     if (blocklist.read(hdr, BLOCKLIST_HDR) == BLOCKLIST_HDR && hdr[0] == 'B' && hdr[1] == 'L' && hdr[2] == 'M') {
       numHashes = le32(hdr + 4);
       if (hdr[3] == '1') {
-        bloomM = (uint32_t)((blocklist.size() - BLOCKLIST_HDR) * 8);
+        size_t fsz = blocklist.size();
+        bloomM = (fsz > BLOCKLIST_HDR) ? (uint32_t)((fsz - BLOCKLIST_HDR) * 8) : 0;
       } else if (hdr[3] == '2') {
         uint8_t mb[4];
         size_t fsz = blocklist.size();
@@ -2577,7 +2630,7 @@ static void beginBlocklistSwap(size_t incoming) {
   // The ESP32 layout has a 0.96 MB blocklist partition but a ~930 KB blob: a second copy
   // never fits, so the safe swap would reject every upload. Free the live copy first (the
   // upload then streams into /blocklist.new); on an aborted upload blocking fails open.
-  if (liveB && incoming && freeB < incoming + 512) {
+  if (liveB && incoming && (incoming > SIZE_MAX - 512 || freeB < incoming + 512)) {
     if (blocklist) blocklist.close();
     LittleFS.remove("/blocklist.old");
     if (LittleFS.remove(BLOCKLIST_PATH)) {
@@ -2604,9 +2657,14 @@ static bool commitNewBlocklist() { // /blocklist.new -> live (validated)
     if (blocklist) blocklist.close();
     LittleFS.remove("/blocklist.old");
     LittleFS.rename(BLOCKLIST_PATH, "/blocklist.old");
-    LittleFS.rename("/blocklist.new", BLOCKLIST_PATH);
-    LittleFS.remove("/blocklist.old");
-    lastUpdateMs = millis(); // also counts a browser upload as "updated"
+    if (!LittleFS.rename("/blocklist.new", BLOCKLIST_PATH)) {
+      LittleFS.rename("/blocklist.old", BLOCKLIST_PATH);
+      LittleFS.remove("/blocklist.new");
+      ok = false;
+    } else {
+      LittleFS.remove("/blocklist.old");
+      lastUpdateMs = millis(); // also counts a browser upload as "updated"
+    }
   } else {
     LittleFS.remove("/blocklist.new"); // bad/empty download -> keep the live list
   }
@@ -2618,26 +2676,44 @@ static bool commitNewBlocklist() { // /blocklist.new -> live (validated)
 static bool upOk = false;
 static bool upWriteOk = false; // every chunk reached the filesystem
 static bool upAuthOk = false;
+static bool upSeen = false; // UPLOAD_FILE_START ran for this request
 static File upFile;
 static void handleUploadDone() {
-  if (!upAuthOk) {
-    askAuth();
+  if (upFile) upFile.close();
+  bool seen = upSeen, authOk = upAuthOk, ok = upOk;
+  upSeen = false;
+  upAuthOk = false;
+  upOk = false;
+  upWriteOk = false;
+  if (!seen) {
+    if (!requireAuth()) return;
+    web.send(400, "text/plain", "missing upload file");
     return;
   }
-  web.send(upOk ? 200 : 500, "text/plain",
-           upOk ? "ok" : "rejected: not a BLM1/BLM2 blocklist.bin");
+  if (!authOk) {
+    if (requireAuth()) web.send(401, "text/plain", "unauthorized");
+    return;
+  }
+  web.send(ok ? 200 : 500, "text/plain",
+           ok ? "ok" : "rejected: not a BLM1/BLM2 blocklist.bin");
 }
 static void handleUpload() {
   HTTPUpload& u = web.upload();
   switch (u.status) {
   case UPLOAD_FILE_START:
+    if (upFile) upFile.close();
+    upSeen = true;
+    upOk = false;
+    upWriteOk = false;
     upAuthOk = web.header(CSRF_HEADER) == CSRF_VALUE && web.authenticate(WEB_USER, WEB_PASS);
     if (!upAuthOk) {
       Serial.println("[ota] blocklist upload: auth/CSRF check failed");
       break;
     }
-    upOk = false;
-    beginBlocklistSwap((size_t)web.header("Content-Length").toInt()); // 0 if chunked
+    {
+      long cl = web.header("Content-Length").toInt();
+      beginBlocklistSwap(cl > 0 ? (size_t)cl : 0); // 0 if chunked/absent
+    }
     upFile = LittleFS.open("/blocklist.new", "w");
     upWriteOk = (bool)upFile; // a full/failed FS must reject the blob, not silently truncate it
     Serial.printf("[ota] receiving %s\n", u.filename.c_str());
@@ -2748,12 +2824,24 @@ static void resetStats() {
 }
 // ---------- firmware OTA (browser upload of firmware.bin -> reboot) ----------
 static bool fwAuthOk = false;
+static bool fwSeen = false;
+static bool fwBeginOk = false;
+static bool fwEndedOk = false;
 static void handleFwUpdateDone() {
-  if (!fwAuthOk) {
-    askAuth();
+  bool seen = fwSeen, authOk = fwAuthOk, ok = fwEndedOk && !Update.hasError();
+  fwSeen = false;
+  fwAuthOk = false;
+  fwBeginOk = false;
+  fwEndedOk = false;
+  if (!seen) {
+    if (!requireAuth()) return;
+    web.send(400, "text/plain", "missing firmware file");
     return;
   }
-  bool ok = !Update.hasError();
+  if (!authOk) {
+    if (requireAuth()) web.send(401, "text/plain", "unauthorized");
+    return;
+  }
   web.send(ok ? 200 : 500, "text/plain", ok ? "ok, rebooting" : "firmware update failed");
   if (ok) {
     bootDbgMarkRestart(BOOT_INTENT_OTA); // tell the next boot this reset was ours, not a crash
@@ -2764,6 +2852,9 @@ static void handleFwUpdateDone() {
 static void handleFwUpload() {
   HTTPUpload& u = web.upload();
   if (u.status == UPLOAD_FILE_START) {
+    fwSeen = true;
+    fwBeginOk = false;
+    fwEndedOk = false;
     fwAuthOk = web.header(CSRF_HEADER) == CSRF_VALUE && web.authenticate(WEB_USER, WEB_PASS);
     if (!fwAuthOk) {
       Serial.println("[fw-ota] auth/CSRF check failed, rejecting flash");
@@ -2771,19 +2862,25 @@ static void handleFwUpload() {
     }
     Serial.printf("[fw-ota] %s\n", u.filename.c_str());
 #if defined(ESP8266)
-    if (!Update.begin((ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000)) Update.printError(Serial);
+    size_t freeSpace = ESP.getFreeSketchSpace();
+    if (freeSpace > 0x1000) fwBeginOk = Update.begin((freeSpace - 0x1000) & 0xFFFFF000);
+    if (!fwBeginOk) Update.printError(Serial);
 #else
-    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
+    fwBeginOk = Update.begin(UPDATE_SIZE_UNKNOWN);
+    if (!fwBeginOk) Update.printError(Serial);
 #endif
   } else if (u.status == UPLOAD_FILE_WRITE) {
-    if (!fwAuthOk) return;
+    if (!fwAuthOk || !fwBeginOk) return;
     if (Update.write(u.buf, u.currentSize) != u.currentSize) Update.printError(Serial);
   } else if (u.status == UPLOAD_FILE_END) {
-    if (!fwAuthOk) return;
-    if (Update.end(true)) Serial.printf("[fw-ota] %u bytes OK\n", u.totalSize);
+    if (!fwAuthOk || !fwBeginOk) return;
+    fwEndedOk = Update.end(true);
+    if (fwEndedOk) Serial.printf("[fw-ota] %u bytes OK\n", u.totalSize);
     else Update.printError(Serial);
   } else if (u.status == UPLOAD_FILE_ABORTED) {
     if (!fwAuthOk) return;
+    fwBeginOk = false;
+    fwEndedOk = false;
 #if defined(ESP8266)
     Serial.println("[fw-ota] aborted"); // ESP8266 Updater has no abort(); next begin() resets it
 #else
@@ -3026,6 +3123,8 @@ static void improvResult(uint8_t rpc, const char* const* strs, uint8_t n) {
 // Merge the credentials into /wifi.cfg; only the provided keys are replaced.
 static bool wifiCfgWrite(const String& ssid, const String& pass, const String& host,
                          const String& ip = "", const String& gw = "", const String& dns = "") {
+  if (hasCtrlChar(ssid) || hasCtrlChar(pass) || hasCtrlChar(host) ||
+      hasCtrlChar(ip) || hasCtrlChar(gw) || hasCtrlChar(dns)) return false;
   String keep;
   File rf = LittleFS.open("/wifi.cfg", "r");
   if (rf) {
@@ -3041,8 +3140,11 @@ static bool wifiCfgWrite(const String& ssid, const String& pass, const String& h
       String k = eq > 0 ? old.substring(0, eq) : String("");
       k.trim();
       k.toUpperCase();
-      if (k == "WIFI_SSID" || k == "WIFI_PASS" || k == "WIFI_HOST" ||
-          k == "WIFI_IP" || k == "WIFI_GW" || k == "WIFI_DNS") continue;
+      if (ssid.length() && (k == "WIFI_SSID" || k == "WIFI_PASS")) continue;
+      if (host.length() && k == "WIFI_HOST") continue;
+      if (ip.length() && k == "WIFI_IP") continue;
+      if (gw.length() && k == "WIFI_GW") continue;
+      if (dns.length() && k == "WIFI_DNS") continue;
       keep += old + "\n";
     }
     rf.close();
@@ -3113,6 +3215,7 @@ static void handleSetWifi() {
   }
 }
 
+static bool netIsOpen(uint8_t i); // defined below (encryption enum differs on ESP8266 vs ESP32)
 // Blocking scan, single request (the UI fetches once, no polling).
 static void handleScan() {
   if (!requireAuth()) return;
@@ -3123,7 +3226,7 @@ static void handleScan() {
     String ss = WiFi.SSID(i);
     if (!ss.length()) continue;
     j += (j.length() > 1 ? "," : "");
-    j += "{\"s\":\"" + jesc(ss) + "\",\"r\":" + WiFi.RSSI(i) + ",\"e\":" + ((int)WiFi.encryptionType(i) != 0 ? 1 : 0) + "}";
+    j += "{\"s\":\"" + jesc(ss) + "\",\"r\":" + WiFi.RSSI(i) + ",\"e\":" + (!netIsOpen(i) ? 1 : 0) + "}";
   }
   j += "]";
   WiFi.scanDelete();
@@ -3261,7 +3364,7 @@ struct PendCfg {
 } pend;
 
 static void handleCfgLine(char* l) {
-  if (strncmp(l, "CFG", 3) != 0) return;
+  if (strncmp(l, "CFG ", 4) != 0) return;
   if (strcmp(l, "CFG commit") == 0) {
     if (!pend.ssid.length()) {
       Serial.println("CFGERR missing ssid");
@@ -3271,7 +3374,7 @@ static void handleCfgLine(char* l) {
     Serial.println(ok ? "CFGSAVED" : "CFGERR connect");
     return;
   }
-  char* sp = strchr(l, ' ');
+  char* sp = strchr(l + 4, ' ');
   if (!sp) return;
   *sp = 0;
   char* key = l + 4; // "CFG " is 4 chars
@@ -3286,7 +3389,9 @@ static void handleCfgLine(char* l) {
 
 static void serialFeedByte(uint8_t b) {
   if (!sImprov) {
-    if (b == '\n') {
+    // Do not treat an Improv payload length byte of 0x0A ('\n') as a text-line terminator.
+    if (b == '\n' && !(sLen == 8 && memcmp(sBuf, "IMPROV", 6) == 0)) {
+      if (sLen && sBuf[sLen - 1] == '\r') sLen--;
       sBuf[sLen] = 0;
       if (sLen) handleCfgLine((char*)sBuf);
       sLen = 0;
@@ -3461,15 +3566,15 @@ void setup() {
   probeCli.begin(0);
   tcpDns.begin();
   tcpDns.setNoDelay(true); // TCP :53 fallback for truncated UDP replies
-  tcpRelay.begin(tcpDns, upstreamIP, DNS_PORT, tcpBuf, sizeof(tcpBuf), tcpResolve, tcpReplied, nullptr);
+  tcpRelay.begin(tcpDns, upstreamIP, UPSTREAM_PORT, tcpBuf, sizeof(tcpBuf), tcpResolve, tcpReplied, nullptr);
   blackhole.begin();       // drop PAC-routed URL matches (see /proxy.pac)
 #if defined(ESP8266)
-  web.collectHeaders(CSRF_HEADER); // ESP8266 variadic overload; a char*[] picks the wrong template
+  web.collectHeaders(CSRF_HEADER, "Content-Length"); // ESP8266 always collects Auth + If-None-Match
 #else
   {
-    const char* hdrs[] = {CSRF_HEADER};
-    web.collectHeaders(hdrs, 1);
-  } // needed for requireAuth()'s CSRF check
+    const char* hdrs[] = {CSRF_HEADER, "Content-Length", "If-None-Match"};
+    web.collectHeaders(hdrs, 3);
+  } // needed for CSRF check, upload free-space swap check, and ETag/304 revalidation
 #endif
   web.on("/", handleRoot); // dashboard, or block page for a sinkholed host
   web.on("/stats.json", handleStats);
@@ -3488,6 +3593,7 @@ void setup() {
     saveDnsCfg();
     dnsCur = 0;
     dnsNext = 0; // applied when no query is in flight
+    dnsProbePos = -1;
     dnsRoundStart = 0;
     dnsProbeNext = 0; // probe the new list right away
     web.send(200, "text/plain", "ok");
@@ -3508,8 +3614,8 @@ void setup() {
   web.on("/rules", HTTP_GET, []() { if (!requireAuth()) return; File f = LittleFS.open("/rules.cfg", "r"); String s = f ? f.readString() : String(""); if (f) f.close(); web.send(200, "text/plain", s); });
   web.on("/rules", HTTP_POST, []() {
     if (!requireAuth()) return;
-    String body = web.arg("plain");
-    noteHeap(1); // a pasted rules file doubles in RAM (arg + copy): the one user-driven OOM path
+    const String& body = web.arg("plain");
+    noteHeap(1); // a pasted rules file can still peak heap on ESP32 (arg returned by value)
     int cb = 0, ca = 0, ck = 0, cw = 0, cu = 0; // count per kind before writing
     for (int start = 0; start <= (int)body.length();) {
       int nl = body.indexOf('\n', start);
@@ -3544,9 +3650,11 @@ void setup() {
       return;
     }
     File f = LittleFS.open("/rules.cfg", "w");
-    if (f) {
-      f.print(body);
-      f.close();
+    bool saved = f && f.print(body) == body.length();
+    if (f) f.close();
+    if (!saved) {
+      web.send(500, "text/plain", "failed to save rules");
+      return;
     }
     loadRules();
     web.send(200, "text/plain", "ok");
@@ -3554,6 +3662,8 @@ void setup() {
   web.on("/pause", []() { // /pause?s=300  (0 or absent = indefinite)
     if (!requireAuth()) return;
     long s = web.hasArg("s") ? web.arg("s").toInt() : 0;
+    if (s < 0) s = 0;
+    if (s > 86400) s = 86400;
     blockingOn = false;
     resumeAt = (s > 0) ? millis() + (uint32_t)s * 1000UL : 0;
     web.send(200, "text/plain", "paused");
