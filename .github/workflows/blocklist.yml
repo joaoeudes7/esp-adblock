@@ -5,7 +5,7 @@ name: blocklist
 #   https://raw.githubusercontent.com/<owner>/<repo>/blocklist/blocklist.bin      (CORS: browser download)
 # Paste the CORS one into the dashboard's "Download & upload" — the BROWSER fetches it
 # (HTTPS) and POSTs to the device's /upload; the firmware itself never does TLS.
-# The blob is the BLM1/BLM2 bloom format this fork reads.
+# The blob is the BLM1/BLM2 bloom format this firmware reads.
 on:
   schedule:
     - cron: "17 4 * * 1"   # Mondays 04:17 UTC
@@ -46,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           n=$(python3 -c "import struct;print(struct.unpack('<I',open('blocklist.bin','rb').read(8)[4:8])[0])")
-          notes="Auto-built $(date -u +%F) — ${n} domains (BLM1/BLM2 bloom; default multi-source: StevenBlack + Hagezi Pro.plus + OISD Big + Hagezi DoH/DoT + Hagezi TIF.mini + Turtlecute).
+          notes="Auto-built $(date -u +%F) — ${n} domains (BLM1/BLM2 bloom; default multi-source: StevenBlack + Hagezi Ultimate + OISD Big + Hagezi DoH/DoT & bypass + Turtlecute + Hagezi TIF.mini + AdGuard Mobile App Annoyances + EasyList + EasyPrivacy + hBlock).
 
           Paste this into the dashboard's 'Download & upload' (your browser fetches it over HTTPS
           and POSTs it to the device's /upload):

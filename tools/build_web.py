@@ -8,6 +8,7 @@ as-is: the browser loads it from unpkg and caches it.
 
   web/index.html  -> const char PAGE[]       (dashboard)
   web/blocked.html-> const char BLOCK_TMPL[] (block page; {{HOST}}/{{REASON}} tokens)
+  web/world.svg   -> const char WORLD_SVG[]  (destination map)
 
 Set env MINIFY=0 to disable minification.
 """
@@ -75,7 +76,8 @@ def read(name):
     p = os.path.join(WEB, name)
     if not os.path.exists(p):
         raise SystemExit(f"[build_web] missing required source: web/{name}")
-    return open(p, encoding="utf-8").read()
+    with open(p, encoding="utf-8") as f:
+        return f.read()
 
 
 def emit(var, delim, text):

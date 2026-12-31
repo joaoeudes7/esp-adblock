@@ -44,7 +44,8 @@ class TestBloom(unittest.TestCase):
                         "@@||ok.example.org^\n")
             r = subprocess.run([sys.executable, BUILD, out, src, "--no-gafam"], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            data = open(out, "rb").read()
+            with open(out, "rb") as f:
+                data = f.read()
             self.assertEqual(data[:4], b"BLM1")
             n = struct.unpack("<I", data[4:8])[0]
             self.assertEqual(n, 3)                      # ads, tracker, bad (ok is allowlisted)
@@ -62,7 +63,8 @@ class TestWildcardDomains(unittest.TestCase):
                 f.write("*.ads.example.com\n*.foo.*.example.net\n*.gif\n")
             r = subprocess.run([sys.executable, BUILD, out, src, "--no-gafam"], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            data = open(out, "rb").read()
+            with open(out, "rb") as f:
+                data = f.read()
             self.assertEqual(struct.unpack("<I", data[4:8])[0], 1)
             self.assertTrue(member(data[8:], (len(data) - 8) * 8, "ads.example.com"))
 
@@ -116,7 +118,8 @@ class TestValidation(unittest.TestCase):
                     "bad--host-.com\n")                             # malformed -> rejected
             r = subprocess.run([sys.executable, BUILD, out, src], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            n = struct.unpack("<I", open(out, "rb").read(8)[4:8])[0]
+            with open(out, "rb") as f:
+                n = struct.unpack("<I", f.read(8)[4:8])[0]
             # Only "||host^" is accepted: any / * ? $ | rule is dropped, so nothing a path-scoped
             # rule targets (connect.facebook.net/signals) can ever slip in as a whole host.
             self.assertEqual(n, 1)               # real.example.com
@@ -128,7 +131,8 @@ class TestValidation(unittest.TestCase):
                 f.write("||ads*.example.com^\nseed.example.net\n")
             r = subprocess.run([sys.executable, BUILD, out, src, "--no-gafam"], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            data = open(out, "rb").read()
+            with open(out, "rb") as f:
+                data = f.read()
             self.assertEqual(data[:4], b"BLM1")                      # no regex produced
             n = struct.unpack("<I", data[4:8])[0]
             self.assertEqual(n, 1)                                   # only seed.example.net
@@ -153,7 +157,8 @@ class TestBlm2Regex(unittest.TestCase):
             r = subprocess.run([sys.executable, BUILD, out, src, "--regex", pats, "--no-gafam"],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            data = open(out, "rb").read()
+            with open(out, "rb") as f:
+                data = f.read()
             self.assertEqual(data[:4], b"BLM2")
             n, bitmap_bytes = struct.unpack("<II", data[4:12])
             self.assertEqual(n, 1)
@@ -190,7 +195,8 @@ class TestGafmDefault(unittest.TestCase):
                 f.write("seed.example.net\n")
             r = subprocess.run([sys.executable, BUILD, out, src], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            data = open(out, "rb").read()
+            with open(out, "rb") as f:
+                data = f.read()
             self.assertEqual(data[:4], b"BLM2")
             n, bitmap_bytes = struct.unpack("<II", data[4:12])
             self.assertEqual(n, 1)

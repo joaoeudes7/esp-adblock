@@ -2,11 +2,12 @@
 """Bake build-time config from `config.env` into the firmware + filesystem.
 
 Run automatically by PlatformIO (see `extra_scripts` in platformio.ini), or by hand:
-    python tools/gen_config.py
+    python3 tools/gen_config.py
 
 Reads <project>/config.env (gitignored) and writes:
     src/secrets.h   -> WIFI_SSID/WIFI_PASS/WEB_USER/WEB_PASS/WIFI_IP/WIFI_GW/WIFI_DNS/WIFI_HOST
     data/wifi.cfg   -> WIFI_SSID=/WIFI_PASS=/WIFI_IP=/WIFI_GW=/WIFI_DNS=/WIFI_HOST= (read at boot)
+    data/block.cfg  -> BLOCK_MODE/IPV4_ONLY/KEYWORD_BLOCK/REBIND_GUARD/SAFESEARCH defaults
     data/dns.cfg    -> upstream resolver list, one IPv4 per line
 
 If config.env is absent, nothing is written unless src/secrets.h is also missing,
@@ -111,6 +112,6 @@ def main():
         for u in ups:
             f.write(u + "\n")
 
-    print("[gen_config] wrote src/secrets.h + data/wifi.cfg  (ssid=%r)" % ssid)
+    print("[gen_config] wrote src/secrets.h + data/wifi.cfg + data/block.cfg + data/dns.cfg  (ssid=%r)" % ssid)
 
 main()

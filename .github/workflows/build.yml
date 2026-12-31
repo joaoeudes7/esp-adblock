@@ -96,7 +96,7 @@ jobs:
           python-version: "3.12"
       - name: build_bin_list_block.py format + membership tests
         run: python3 -m unittest discover -s tools -p 'test_*.py' -v
-      - name: hostname-regex engine tests (C++)
+      - name: C++ unit tests (host_regex, dns_pick, resp_cache)
         run: |
           g++ -O1 -I src -o /tmp/test_host_regex tools/test_host_regex.cpp && /tmp/test_host_regex
           g++ -O1 -I src -o /tmp/test_dns_pick tools/test_dns_pick.cpp && /tmp/test_dns_pick

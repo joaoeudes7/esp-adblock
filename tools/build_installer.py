@@ -137,12 +137,19 @@ def main():
     ap.add_argument("--version", default=None, help="override the manifest version label")
     args = ap.parse_args()
 
+    parts_csv = partition_table()
+    built_envs = [
+        env for env, meta in BOARDS.items()
+        if any(name == "firmware.bin" and os.path.exists(part_source(env, name))
+               for name, _ in meta["parts"])
+    ]
+    if not built_envs:
+        raise SystemExit("[installer] no build output found — build at least one environment first")
+
     out = os.path.abspath(args.out)
     fwdir = os.path.join(out, "fw")
     shutil.rmtree(fwdir, ignore_errors=True)
     os.makedirs(fwdir, exist_ok=True)
-
-    parts_csv = partition_table()
 
     manifest = {
         "name": "ESP AdBlock",
@@ -152,6 +159,9 @@ def main():
     }
 
     for env, meta in BOARDS.items():
+        if env not in built_envs:
+            print("[installer] %-8s skipped (run `pio run -e %s` first)" % (env, env))
+            continue
         parts = []
         for name, offset in meta["parts"]:
             if isinstance(offset, str):   # named partition-table entry in partitions.csv
@@ -167,9 +177,6 @@ def main():
             shutil.copyfile(src, dst)
             parts.append({"file": rel, "offset": offset, "size": os.path.getsize(dst), "sha256": sha256(dst)})
             print("[installer] %-8s %-16s @0x%06x  %7d B" % (env, name, offset, os.path.getsize(dst)))
-        if not any(p["file"].endswith("-firmware.bin") for p in parts):
-            print("[installer] %-8s skipped (run `pio run -e %s` first)" % (env, env))
-            continue
         has_fs = any(p["file"].endswith("littlefs.bin") for p in parts)
         if not has_fs:
             print("[installer] %-8s WARN: no filesystem image (run `pio run -t buildfs -e %s`)" % (env, env))
@@ -208,9 +215,6 @@ def main():
         }
         for b in manifest["boards"].values()
     ]
-
-    if not manifest["boards"]:
-        raise SystemExit("[installer] no build output found — build at least one environment first")
 
     manifest["default"] = "esp8266" if "esp8266" in manifest["boards"] else next(iter(manifest["boards"]))
     path = os.path.join(out, "manifest.json")

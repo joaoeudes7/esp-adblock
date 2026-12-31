@@ -2,28 +2,30 @@
 """Preprocess hosts/domain blocklists into a Bloom filter bitmap for the
 ESP8266/ESP32 DNS ad-blocker.
 
-Why Bloom: the sorted-hash design spends 40 bits/domain (5-byte hashes). A Bloom
-filter spends ~10 bits/domain at <1% false-positive, ~4x more domains in the same
-flash. The device derives m from the file size, so the blob grows with the list.
+Why Bloom: it needs only ~10-12 bits/domain at <1% false-positive, so hundreds of
+thousands of domains fit in well under 1 MB and lookups cost a constant number of
+flash reads. The device derives m from the file size, so the blob grows with the list.
 
 File format (little-endian):
   BLM1 (bloom only):
     offset 0 : b'BLM1'                 magic
     offset 4 : uint32 domain_count
     offset 8 : bitmap, ceil(m_bits/8) bytes  (m = bytes*8 bits)
-  BLM2 (bloom + hostname regexes) — used only when at least one regex is collected:
+  BLM2 (bloom + sections) — used whenever regexes or the default GAFM section are emitted:
     offset 0  : b'BLM2'
     offset 4  : uint32 domain_count
     offset 8  : uint32 bitmap_bytes
     offset 12 : bitmap
     then      : b'RGX1' + uint16 count + (uint16 len + pattern_bytes)*
+    then      : b'GAFM' + 5 * (uint16 bytes + bitmap)   (omitted with --no-gafam)
 
 k (BLOOM_K) and the FNV-1a hashing MUST match src/main.cpp.
 
-Usage: build_bin_list_block.py [out.bin] [--bits N] [--max-bytes N] [src ...]
+Usage: build_bin_list_block.py [out.bin] [--bits N] [--max-bytes N] [--regex FILE] [--no-gafam] [--allow-missing] [src ...]
   --max-bytes lowers bits/domain (never below 10) until the blob fits the budget.
-  With no sources given it downloads a curated multi-list set (StevenBlack base +
-  Hagezi Ultimate + OISD Big). Pass your own URLs/files to override.
+  With no sources given it downloads DEFAULT_SOURCES (StevenBlack base + Hagezi Ultimate +
+  OISD Big + Hagezi DoH/DoT & bypass + Turtlecute d3host + Hagezi TIF.mini + AdGuard Mobile
+  App Annoyances + EasyList + EasyPrivacy + hBlock). Pass your own URLs/files to override.
 """
 import re
 import sys, os, math, urllib.request
@@ -140,7 +142,8 @@ def valid_host(d: str) -> bool:
 
 def read_source(src: str) -> str:
     if os.path.exists(src):
-        return open(src, errors='ignore').read()
+        with open(src, encoding='utf-8', errors='ignore') as f:
+            return f.read()
     print(f'  downloading {src} ...', file=sys.stderr)
     # Some list hosts (easylist.to, hblock) 403 a bare urllib UA.
     req = urllib.request.Request(src, headers={'User-Agent': 'Mozilla/5.0 (esp-adblock build_bin_list_block)'})
@@ -310,7 +313,7 @@ def main():
     n_long = sum(1 for p in rx if len(p.encode()) >= 96)
     if len(rx) > 16 or n_long:
         print(f'  !! regex limits: {len(rx)} patterns, {n_long} of them >=96 B — the ESP8266 keeps '
-              f'only the first 16 of <=96 B (ESP32: 64 x 128)', file=sys.stderr)
+              f'only the first 16 of <96 B (ESP32: 64 of <128 B)', file=sys.stderr)
     gafam_blobs = [] if NO_GAFAM else [make_bloom(s, max(8, bits_per)) for s in GAFAM]
     n = len(domains)
     if max_bytes is not None and n:
