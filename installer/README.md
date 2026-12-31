@@ -10,8 +10,8 @@ Serial** — the protocol ESP Web Tools / Tasmota / ESPHome use.
 ## Icons
 
 The icon is a ladybug drawn as an ESP32 dev board; favicons omit the chip text and buttons. `favicon.svg` wraps a PNG on a
-rounded square; `icon.svg` is the full-bleed version, matching `apple-touch-icon.png`, `icon-192.png`,
-`icon-512.png` and `docs/icon-512.png`. `favicon.ico` bundles 16/32/48.
+rounded square; `icon.svg` is the full-bleed version, matching `apple-touch-icon.png`, `icon-192.png` and `icon-512.png`
+(off-white background for iOS and maskable use). `docs/icon-512.png` uses a transparent background. `favicon.ico` bundles 16/32/48.
 
 ## Build + serve
 

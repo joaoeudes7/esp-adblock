@@ -155,6 +155,12 @@ page and need to detach.
 **The Flat-By-Default Rule.** Cards are flat at rest; a border and a hover tint convey
 structure and state. If an element looks like it is floating, it is a bug.
 
+### Background pattern
+The dashboard has one signature decoration: a fixed, tiled SVG of "no ADS" signs and footprints
+(`.bgpat` in `web/index.html`) at 0.14 opacity, behind all content. It is intentional. Keep it: it
+never intercepts pointer events, never animates, and passes behind text on purpose. It is the only
+decorative element; the installer and block page stay plain.
+
 ## 5. Components
 
 One vocabulary of controls across every screen: same radius, same border, same hover.
@@ -205,4 +211,5 @@ One vocabulary of controls across every screen: same radius, same border, same h
 - **Don't** use gradient text, glassmorphism, or colored side-stripe borders.
 - **Don't** round cards past 12px, or pair a 1px border with a wide soft shadow (the ghost card).
 - **Don't** expose every setting at once; the default screen must stay short.
+- **Don't** remove the dashboard background pattern, raise its opacity, or add a second decoration.
 - **Don't** rely on color alone for state; pair it with a word ("online", "Paused", "blocked").
