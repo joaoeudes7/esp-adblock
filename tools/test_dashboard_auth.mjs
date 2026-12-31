@@ -25,7 +25,7 @@ const body = ['unauth', 'showOffline', 'load'].map((n) => sliceFn(script, n)).jo
 
 // Minimal stubs for the globals load() touches (state/LU/etc. are no-ops).
 const PREAMBLE = `
-const el=()=>({style:{},dataset:{},classList:{add(){},remove(){}},replaceChildren(){},textContent:'',innerHTML:''})
+const el=()=>{const cls=new Set();return{style:{},dataset:{},classList:{add(c){cls.add(c)},remove(c){cls.delete(c)},contains(c){return cls.has(c)}},replaceChildren(){},textContent:'',innerHTML:''}}
 const boot=el(), loadbar=el()
 const state={s:null,ev:[],conn:'connecting',pauseIn:0,renderGeo(){}}
 const loadRulesFile=()=>{}, LU=()=>{}
@@ -44,7 +44,7 @@ function harness(fetchImpl, store = {}) {
     'document',
     'sessionStorage',
     'location',
-    `${PREAMBLE}\n${body}\nreturn {load, boot, err:()=>lastErr}`,
+    `${PREAMBLE}\n${body}\nreturn {load, boot, err:()=>lastErr, conn:()=>state.conn}`,
   )
   return {
     api: factory(fetchImpl, { getElementById: () => null, createTextNode: () => ({}) }, sessionStorage, location),
@@ -101,6 +101,35 @@ function harness(fetchImpl, store = {}) {
   assert.equal(store.auth401, undefined, 'auth401 cleared on success')
   assert.equal(api.boot.innerHTML, '', 'no message on success')
   assert.equal(api.err(), false, 'lastErr false on success')
+  assert.equal(api.boot.classList.contains('off'), true, 'boot hidden on success')
+  assert.equal(api.conn(), 'online', 'conn online on success')
+}
+
+// 6. post-load 401 reloads once, then unhides boot and marks conn=auth instead of hiding behind offline
+{
+  let authed = true
+  const { api, state } = harness(async () =>
+    authed ? { status: 200, ok: true, json: async () => ({ boot: 1, ev: [] }) } : { status: 401, ok: false },
+  )
+  await api.load()
+  assert.equal(api.boot.classList.contains('off'), true, 'boot hidden after initial load')
+  authed = false
+  await api.load()
+  assert.equal(state.reloads, 1, 'first 401 after auth loss triggers one reload')
+  await api.load()
+  assert.equal(state.reloads, 1, 'no reload loop when authRL already set')
+  assert.equal(api.conn(), 'auth', 'conn reflects login required')
+  assert.equal(api.boot.classList.contains('off'), false, 'boot shown again on 401')
+  assert.match(api.boot.innerHTML, /Login required/)
+}
+
+// 7. offline overlay includes an actionable Refresh button
+{
+  const { api } = harness(async () => {
+    throw new Error('offline')
+  })
+  await api.load()
+  assert.match(api.boot.innerHTML, /<button[^>]*>Refresh<\/button>/, 'offline overlay offers Refresh button')
 }
 
 console.log('dashboard auth/offline messaging: all assertions passed')

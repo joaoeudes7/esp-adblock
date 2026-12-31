@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <title>ESP ADBlock</title>
+    <link
+      rel="icon"
+      type="image/png"
+      href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAAflBMVEUsHhKcm5eikWFMIBHr7OxpUxbdpw1iZGHVDQ+hDQ729vKuiyKRcBX39vJ6i4u6w8j/zRY8R0F7gX22xL2Qf03Av7zGxb89P0P39vECAQD1FBfIyMjU1dUAAAC2t7JtAwQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4PKa8AAAAIHRSTlP/////8f//////Ev//lf/////////////+/////wD//+IQhvYAAAMTSURBVHjalVYJduMgDJXYsd2kndUshfvfciTwgpN2ZqrkObGlj74WhOH9faLvi1r/IeplaqZAl+ll/S8hyPQOdBlXL3g1wjR6IWOYLvZrCnm8zSFdeE0TvD/wsXa8A/vAiig9BgcDKYTHOCZ4Cng0AnwKHLYIRDlJHVZ4EkKxE9izow+zpNWaS8mr0kcCUO8LHv5xEXu6hIZAAlrscYnlWO4kLIzoC1o2B6DvlqNMqvUZoGaDjWTQC31Y6G9zboT6AEAumKcNQXdhWoF9lMHBEwAbeXKwdEDAvwDmxIQCsZfEH1oggQzS/JkHoX7ymhn64pDZX1LiEw9ojLCdtg3nrxXG4IcAWul1bpbY64ANN7+OSVov3WWldzJcRDovr/2790Nme+dd9HCag4/0iBE5XQFlngVUR7YuuhPQbiDWNzHPZQTcZ2N0jdBsBlI1eqYVqzZmTicgU1e81cgAySbYxW5wiFFaNLPaAZzoImOMrnpCScCcSDLS3xh9daSSRZgfagNQogsQ3cjiwwKYmqBcgm8PSSlLLwdwqxjESr4r64jVAQDJdGKsHAYKM98ZkJYZFbjaAibd4SGjpAYkF5w272DFeckrKE37hiKAFhzr9OihrcIVifL7moRWoH5xiT1ngxaTA4CC1i21nDhKMBc8bXWQtIz3TXPxoHv1ms7ZoXCyZ6hVjgG5yQaQXefkCVAEOBwQwKIlQdsBTJW0TqoBwLbOyW8dcPReA9ykc5wmeaFE0bqK5SNAunnPfT4CrPP8JC/wDIAlA7Wx92PQVGgf6028clqXA8CFC/pV3JoaBwBVmvJMPcWbUp4eGG9pq/+mZtrG9raBLG2GO08HuHhYeMzQ4zttottlxymolsYGrqV5sH07sIdEAKQF4WFPF8g84dQq2rjL3Bl98NHMLWuCY0/vE4R+kzGpz6IDYPenh9l4ZG3z24adUhvFYtub+5E1jaOvjwbcg8Y+UMbBNx67ZdlOFAqoJXWjncRSxmN3P9iLHiaiCMMBqsR+wvHBfrw64OWIzZcXgk3XXh2+/HLy1defP3VRq+/MbxOBAAAAAElFTkSuQmCC"
+    />
+    <meta name="theme-color" content="#0d1117" />
     <style>
       :root {
         --bg: #0d1117;
@@ -64,6 +70,7 @@
       }
       header {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 10px;
         background: var(--surface);
@@ -519,6 +526,7 @@
         color: var(--ink);
         border-radius: 8px;
         padding: 7px 9px;
+        max-width: 100%;
       }
       input::placeholder {
         color: var(--muted);
@@ -740,6 +748,8 @@
         border-radius: 8px;
         font-size: 13px;
         box-shadow: var(--shadow-3, 0 4px 14px #0006);
+        max-width: calc(100vw - 28px);
+        overflow-wrap: anywhere;
       }
       .toast.err {
         border-color: var(--bad);
@@ -798,9 +808,12 @@
         z-index: 90;
         background: var(--bg);
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: center;
         gap: 10px;
+        padding: 18px;
+        text-align: center;
         color: var(--muted);
         font-size: 13px;
       }
@@ -845,6 +858,10 @@
         }
       }
       @media (max-width: 640px) {
+        header {
+          padding: 10px 12px;
+          gap: 6px;
+        }
         main {
           padding: 12px;
         }
@@ -860,6 +877,15 @@
         }
         .kpi-n {
           font-size: 21px;
+        }
+        .mrow .ml {
+          width: 112px;
+        }
+        .modal {
+          padding: 10px;
+        }
+        .modalbox {
+          max-height: calc(100vh - 20px);
         }
         button,
         input,
@@ -914,7 +940,7 @@
       </defs>
       <rect width="100%" height="100%" fill="url(#bgp)" />
     </svg>
-    <div id="loadbar" class="on"></div>
+    <div id="loadbar" class="on" aria-hidden="true"></div>
     <header>
       <h1><i data-lucide="shield-check" aria-hidden="true"></i> ESP ADBlock</h1>
       <span class="sub" id="host" x-text="s ? '@ '+s.ip : ''"></span>
@@ -949,7 +975,7 @@
           <button class="btnico" @click="testDns($event.currentTarget)">
             <i data-lucide="activity" aria-hidden="true"></i>Test DNS
           </button>
-          <span id="dnstest" class="note" :class="dnsCls" x-text="dnsMsg"></span>
+          <span id="dnstest" class="note" :class="dnsCls" role="status" aria-live="polite" x-text="dnsMsg"></span>
         </div>
         <div class="note">
           A DNS server must be an <b>IP address</b> (not the <code>esp-adblock.local</code> name). Set it on your
@@ -1138,8 +1164,8 @@
           <input
             id="cfilter"
             class="filter"
-            placeholder="filter by IP or MAC"
-            aria-label="Filter devices by IP or MAC"
+            placeholder="filter by name, IP or MAC"
+            aria-label="Filter devices by name, IP or MAC"
             x-model="qc"
           />
         </div>
@@ -1195,10 +1221,18 @@
                     <button
                       class="csresume btnico"
                       x-show="c.ps > 0"
+                      :aria-label="'Resume ' + c.ip"
                       @click="resumeClient(c)"
                       x-text="resumeLabel(c)"
                     ></button>
-                    <button class="cspause btnico" x-show="!(c.ps > 0)" @click="pauseClient(c)">pause 1h</button>
+                    <button
+                      class="cspause btnico"
+                      x-show="!(c.ps > 0)"
+                      :aria-label="'Pause ' + c.ip + ' for 1 hour'"
+                      @click="pauseClient(c)"
+                    >
+                      pause 1h
+                    </button>
                   </td>
                 </tr>
               </template>
@@ -1275,6 +1309,7 @@
                   size="36"
                   aria-label="Domain or wildcard pattern to block"
                   x-model="newDom"
+                  @keydown.enter="addDom()"
                 /><button class="btnico" @click="addDom()"><i data-lucide="plus" aria-hidden="true"></i>Block</button>
               </div>
               <div class="note" style="margin-bottom: 10px">
@@ -1289,7 +1324,7 @@
                       ><tr>
                         <td><div class="host" x-text="d"></div></td>
                         <td style="text-align: right">
-                          <button class="rmbtn btnico" :data-d="d" @click="removeRule(d)">
+                          <button class="rmbtn btnico" :data-d="d" :aria-label="'Remove ' + d" @click="removeRule(d)">
                             <i data-lucide="trash-2" aria-hidden="true"></i>remove
                           </button>
                         </td>
@@ -1339,12 +1374,20 @@
 
               <h3>Local names (this device answers these)</h3>
               <div class="row tight" style="margin-bottom: 8px">
-                <input id="hname" placeholder="nas.lan" size="16" aria-label="Local name" x-model="newHost" /><input
+                <input
+                  id="hname"
+                  placeholder="nas.lan"
+                  size="16"
+                  aria-label="Local name"
+                  x-model="newHost"
+                  @keydown.enter="addHost()"
+                /><input
                   id="hip"
                   placeholder="192.168.0.10"
                   size="14"
                   aria-label="IP address for the local name"
                   x-model="newIp"
+                  @keydown.enter="addHost()"
                 /><button class="btnico" @click="addHost()"><i data-lucide="plus" aria-hidden="true"></i>Add</button>
               </div>
               <div class="twrap" role="region" tabindex="0" aria-label="Local names">
@@ -1355,7 +1398,13 @@
                         <td x-text="e.n"></td>
                         <td x-text="e.ip"></td>
                         <td style="text-align: right">
-                          <button class="hrm btnico" :data-n="e.n" :data-ip="e.ip" @click="removeHost(e)">
+                          <button
+                            class="hrm btnico"
+                            :data-n="e.n"
+                            :data-ip="e.ip"
+                            :aria-label="'Remove ' + e.n"
+                            @click="removeHost(e)"
+                          >
                             <i data-lucide="trash-2" aria-hidden="true"></i>remove
                           </button>
                         </td>
@@ -1414,6 +1463,7 @@
                   size="24"
                   aria-label="Proxy host and port"
                   x-model="cfg.pxy"
+                  @keydown.enter="saveProxy()"
                 /><button class="btnico" @click="saveProxy()">
                   <i data-lucide="check" aria-hidden="true"></i>Save
                 </button>
@@ -1550,6 +1600,7 @@
                     size="16"
                     aria-label="Wi-Fi password"
                     x-model="wpass"
+                    @keydown.enter="saveWifi($event.currentTarget)"
                   /><button class="btnico" @click="saveWifi($event.currentTarget)">Connect</button>
                 </div>
                 <div class="note" style="margin-top: 6px">
@@ -1633,6 +1684,7 @@
         loadbar = document.getElementById('loadbar')
       const enc = encodeURIComponent
       let evLast = 0,
+        evBusy = false,
         lastOk = 0,
         lastErr = false,
         bootSeen = null,
@@ -1640,6 +1692,18 @@
         advOpener = null,
         toastId = 0,
         started = false
+      function lsGet(k) {
+        try {
+          return localStorage.getItem(k)
+        } catch (_) {
+          return null
+        }
+      }
+      function lsSet(k, v) {
+        try {
+          localStorage.setItem(k, v)
+        } catch (_) {}
+      }
 
       const EMPTY_CFG = {
         bmode: 'ip',
@@ -1695,10 +1759,8 @@
         dnsMsg: '',
         dnsCls: 'note',
         updDismissed: false,
-        blUrl:
-          localStorage.getItem('blUrl') ||
-          'https://raw.githubusercontent.com/joaoeudes7/esp-adblock/blocklist/blocklist.bin',
-        blUrlSaved: !!localStorage.getItem('blUrl'),
+        blUrl: lsGet('blUrl') || 'https://raw.githubusercontent.com/joaoeudes7/esp-adblock/blocklist/blocklist.bin',
+        blUrlSaved: !!lsGet('blUrl'),
         newDom: '',
         newHost: '',
         newIp: '',
@@ -1724,15 +1786,22 @@
               : 'Paused'
         },
         get connText() {
-          return this.conn === 'online' ? 'online' : this.conn === 'offline' ? 'offline' : 'connecting…'
+          return this.conn === 'online'
+            ? 'online'
+            : this.conn === 'auth'
+              ? 'login required'
+              : this.conn === 'offline'
+                ? 'offline'
+                : 'connecting…'
         },
         get connCls() {
-          return this.conn === 'online' ? 'on' : this.conn === 'offline' ? 'off' : 'connect'
+          return this.conn === 'online' ? 'on' : this.conn === 'offline' || this.conn === 'auth' ? 'off' : 'connect'
         },
         get pct() {
           const s = this.s || {}
-          const t = s.blocked + s.allowed || 1
-          return Math.round((s.blocked / t) * 100)
+          const b = s.blocked || 0,
+            t = b + (s.allowed || 0) || 1
+          return Math.round((b / t) * 100)
         },
         get hPct() {
           const s = this.s || {}
@@ -1851,9 +1920,19 @@
             { sortKey: k, sortDir: d } = this,
             q = this.qc.toLowerCase()
           let cl = (s.clients || []).slice()
-          cl.sort((x, y) => (k === 'ip' || k === 'mac' ? x[k].localeCompare(y[k]) : x[k] - y[k]) * d)
+          cl.sort(
+            (x, y) =>
+              (k === 'ip' || k === 'mac'
+                ? String(x[k] || '').localeCompare(String(y[k] || ''), undefined, { numeric: true })
+                : (x[k] || 0) - (y[k] || 0)) * d,
+          )
           if (q)
-            cl = cl.filter((c) => c.ip.includes(q) || c.mac.includes(q) || (c.name || '').toLowerCase().includes(q))
+            cl = cl.filter(
+              (c) =>
+                (c.ip || '').includes(q) ||
+                (c.mac || '').toLowerCase().includes(q) ||
+                (c.name || '').toLowerCase().includes(q),
+            )
           return cl
         },
         // The CSP build cannot parse array literals/arrow functions, so list defaults live here.
@@ -1973,16 +2052,22 @@
         load,
         async act(btn, url, ok, undo) {
           if (btn) btn.disabled = true
+          let good = false
           try {
             const r = await fetch(url, { headers: CSRF_HDRS })
             if (r.status === 401) {
-              if (!unauth()) this.toast('Login required — reload the page', 1)
-            } else this.toast(r.ok ? ok || 'Done' : 'Failed (' + r.status + '). Try again.', !r.ok, r.ok ? undo : null)
+              if (unauth()) return false
+              this.toast('Login required — reload the page', 1)
+            } else {
+              good = r.ok
+              this.toast(r.ok ? ok || 'Done' : 'Failed (' + r.status + '). Try again.', !r.ok, r.ok ? undo : null)
+            }
           } catch (_) {
             this.toast('Network error', 1)
           }
           if (btn) btn.disabled = false
           load()
+          return good
         },
         toast(msg, err, undo) {
           const id = ++toastId
@@ -2023,21 +2108,21 @@
         saveBlock(k, v) {
           this.act(null, '/setblock?' + k + '=' + enc(v), 'Saved')
         },
-        addDom() {
+        async addDom() {
           const d = this.newDom.trim()
-          if (d) {
-            this.act(null, '/addblock?d=' + enc(d), 'Added to blocklist')
-            this.newDom = ''
-          }
+          if (d && (await this.act(null, '/addblock?d=' + enc(d), 'Added to blocklist'))) this.newDom = ''
         },
         removeRule(d) {
           this.act(null, '/unblock?d=' + enc(d), 'Removed', '/addblock?d=' + enc(d))
         }, // domain or wildcard
-        addHost() {
+        async addHost() {
           const n = this.newHost.trim(),
             ip = this.newIp.trim()
-          if (n && ip) {
-            this.act(null, '/sethost?n=' + enc(n) + '&ip=' + enc(ip), 'Name added')
+          if (!n || !ip) {
+            this.toast('Enter both name and IP', 1)
+            return
+          }
+          if (await this.act(null, '/sethost?n=' + enc(n) + '&ip=' + enc(ip), 'Name added')) {
             this.newHost = ''
             this.newIp = ''
           }
@@ -2059,8 +2144,13 @@
           }
           this.dnsSaveMsg = 'saving…'
           fetch('/setdns?d=' + enc(v), { headers: CSRF_HDRS })
-            .then((r) => {
-              this.dnsSaveMsg = r.ok ? 'saved' : 'error ' + r.status
+            .then(async (r) => {
+              if (r.status === 401) {
+                unauth()
+                this.dnsSaveMsg = 'login required'
+                return
+              }
+              this.dnsSaveMsg = r.ok ? 'saved' : (await r.text()) || 'error ' + r.status
               if (r.ok) load()
             })
             .catch(() => {
@@ -2068,8 +2158,8 @@
             })
         },
         rememberUrl() {
-          localStorage.setItem('blUrl', this.blUrl.trim())
-          this.blUrlSaved = true
+          lsSet('blUrl', this.blUrl.trim())
+          this.blUrlSaved = !!this.blUrl.trim()
         },
 
         async copyIP() {
@@ -2122,6 +2212,7 @@
         openAdv() {
           advOpener = document.activeElement
           this.fillCfg()
+          if (!rulesInit) loadRulesFile()
           this.adv = true
           setTimeout(() => {
             const b = document.querySelector('.modalbox')
@@ -2156,6 +2247,11 @@
               headers: { 'X-Requested-With': 'esp-adblock', 'Content-Type': 'text/plain' },
               body: this.rules,
             })
+            if (r.status === 401) {
+              unauth()
+              this.rulesMsg = 'login required'
+              return
+            }
             this.rulesMsg = r.ok ? 'saved' : 'error ' + r.status
             if (r.ok) load()
           } catch (_) {
@@ -2168,7 +2264,7 @@
             this.toast('Paste the blocklist URL first', 1)
             return
           }
-          localStorage.setItem('blUrl', u)
+          lsSet('blUrl', u)
           this.blUrlSaved = true
           if (btn) btn.disabled = true
           this.upMsg = 'Downloading (browser)…'
@@ -2181,6 +2277,11 @@
             const fd = new FormData()
             fd.append('f', blob, 'blocklist.bin')
             const up = await fetch('/upload', { method: 'POST', headers: CSRF_HDRS, body: fd })
+            if (up.status === 401) {
+              unauth()
+              this.upMsg = '✗ Login required'
+              return
+            }
             this.upMsg = up.ok ? '✓ Updated' : '✗ ' + (await up.text())
             if (up.ok) {
               this.toast('Blocklist updated')
@@ -2197,7 +2298,10 @@
         },
         async uploadBlocklist(ev) {
           const f = ev.target.querySelector('input[type=file]').files[0]
-          if (!f) return
+          if (!f) {
+            this.upMsg = 'Choose a .bin file first'
+            return
+          }
           const btn = ev.target.querySelector('button')
           btn.disabled = true
           this.upMsg = 'Uploading ' + (f.size / 1048576).toFixed(2) + ' MB…'
@@ -2205,7 +2309,10 @@
           fd.append('f', f)
           try {
             const r = await fetch('/upload', { method: 'POST', headers: CSRF_HDRS, body: fd })
-            this.upMsg = r.ok ? '✓ Updated' : '✗ ' + (await r.text())
+            if (r.status === 401) {
+              unauth()
+              this.upMsg = '✗ Login required'
+            } else this.upMsg = r.ok ? '✓ Updated' : '✗ ' + (await r.text())
           } catch (_) {
             this.upMsg = '✗ Upload failed'
           }
@@ -2215,7 +2322,10 @@
         },
         async uploadFirmware(ev) {
           const f = ev.target.querySelector('input[type=file]').files[0]
-          if (!f) return
+          if (!f) {
+            this.fwMsg = 'Choose a .bin file first'
+            return
+          }
           if (
             prompt('Type FLASH to replace the firmware with "' + f.name + '". A wrong file can brick the device.') !==
             'FLASH'
@@ -2228,7 +2338,10 @@
           fd.append('f', f)
           try {
             const r = await fetch('/update', { method: 'POST', headers: CSRF_HDRS, body: fd })
-            this.fwMsg = r.ok ? '✓ Rebooting, reconnect in ~15s' : '✗ ' + (await r.text())
+            if (r.status === 401) {
+              unauth()
+              this.fwMsg = '✗ Login required'
+            } else this.fwMsg = r.ok ? '✓ Rebooting, reconnect in ~15s' : '✗ ' + (await r.text())
           } catch (_) {
             this.fwMsg = '✓ Rebooting, reconnect in ~15s'
           }
@@ -2255,17 +2368,23 @@
             to = setTimeout(() => ctl.abort(), 25000)
           fetch('/scan', { headers: CSRF_HDRS, signal: ctl.signal })
             .then((r) => {
+              if (r.status === 401) {
+                unauth()
+                throw new Error('login required')
+              }
               if (!r.ok) throw new Error('HTTP ' + r.status)
               return r.json()
             })
             .then((d) => {
               if (!Array.isArray(d)) throw new Error('bad response')
               const seen = new Set()
-              this.nets = d.filter((n) => !seen.has(n.s) && seen.add(n.s))
-              if (!this.nets.length) this.wifiMsg = 'No networks found.'
-              else {
+              this.nets = d.filter((n) => n && n.s && !seen.has(n.s) && seen.add(n.s))
+              if (!this.nets.length) {
+                this.selNet = ''
+                this.wifiMsg = 'No networks found.'
+              } else {
                 this.wifiMsg = ''
-                if (prev && this.nets.some((n) => n.s === prev)) this.selNet = prev
+                this.selNet = prev && this.nets.some((n) => n.s === prev) ? prev : ''
               }
             })
             .catch((err) => {
@@ -2287,11 +2406,22 @@
           if (btn) btn.disabled = true
           this.toast('Testing the new network…')
           fetch('/setwifi?ssid=' + enc(this.selNet) + '&pass=' + enc(this.wpass), { headers: CSRF_HDRS })
-            .then((r) => r.text())
-            .then((t) => {
-              this.toast(t, !t.startsWith('Joined'))
-              this.wifiEdit(false)
-              load()
+            .then(async (r) => {
+              if (r.status === 401) {
+                if (!unauth()) this.toast('Login required — reload the page', 1)
+                return
+              }
+              const t = await r.text()
+              if (!r.ok) {
+                this.toast(t || 'Failed (' + r.status + ')', 1)
+                return
+              }
+              const ok = t.startsWith('Joined')
+              this.toast(t, !ok)
+              if (ok) {
+                this.wifiEdit(false)
+                load()
+              }
             })
             .catch(() => this.toast('Network error', 1))
             .finally(() => {
@@ -2306,19 +2436,19 @@
       document.addEventListener('alpine:init', () => Alpine.data('dashboard', () => state))
 
       function fmt(n) {
-        return (n | 0).toLocaleString()
+        return Math.trunc(Number(n) || 0).toLocaleString()
       }
       function fmtc(n) {
-        n = n | 0
-        if (n < 1000) return String(n)
+        n = Math.trunc(Number(n) || 0)
+        if (Math.abs(n) < 1000) return String(n)
         const u = ['', 'k', 'M', 'B', 'T']
         let i = 0,
           x = n
-        while (x >= 1000 && i < 4) {
+        while (Math.abs(x) >= 1000 && i < 4) {
           x /= 1000
           i++
         }
-        return (x >= 100 ? Math.round(x) : x.toFixed(1).replace(/\.0$/, '')) + u[i]
+        return (Math.abs(x) >= 100 ? Math.round(x) : x.toFixed(1).replace(/\.0$/, '')) + u[i]
       }
 
       // A 401 from fetch() never opens the browser's auth dialog (only a navigation does), so on
@@ -2334,18 +2464,22 @@
       }
       function showOffline() {
         lastErr = true
-        state.conn = lastOk ? 'offline' : 'connecting'
         const login = sessionStorage.getItem('auth401')
-        if (boot)
+        state.conn = login ? 'auth' : lastOk ? 'offline' : 'connecting'
+        if (boot) {
           boot.innerHTML = login
-            ? '<span class=spinner></span>Login required — <button onclick="location.reload()">Reload</button> and enter the dashboard password.'
-            : '<span class=spinner></span>Can not reach the device. Press Refresh.'
+            ? '<span>Login required — <button onclick="location.reload()">Reload</button> and enter the dashboard password.</span>'
+            : '<span class=spinner></span><span>Can not reach the device. Press <button onclick="location.reload()">Refresh</button>.</span>'
+          if (login || !lastOk) boot.classList.remove('off')
+        }
         if (loadbar) loadbar.classList.remove('on')
       }
       async function load() {
-        let s
+        let s,
+          ctl = typeof AbortController !== 'undefined' ? new AbortController() : null,
+          to = ctl ? setTimeout(() => ctl.abort(), 10000) : 0
         try {
-          const r = await fetch('/stats.json')
+          const r = await fetch('/stats.json', ctl ? { signal: ctl.signal } : undefined)
           if (r.status === 401) {
             sessionStorage.setItem('auth401', '1')
             if (unauth()) return
@@ -2359,6 +2493,8 @@
         } catch (_) {
           showOffline()
           return
+        } finally {
+          if (to) clearTimeout(to)
         }
         lastOk = Date.now()
         lastErr = false
@@ -2368,14 +2504,15 @@
           location.reload()
           return
         } // device rebooted -> refresh this open page
+        if (typeof s.evSeq === 'number' && s.evSeq < evLast) {
+          evLast = 0
+          state.ev = []
+        }
         if (s.evSeq > evLast) loadEvents() // on demand: only when the ring moved
         state.s = s
         state.renderGeo()
         state.pauseIn = !s.blocking && s.resumeIn > 0 ? s.resumeIn : 0
-        if (!rulesInit) {
-          rulesInit = 1
-          loadRulesFile()
-        } // pre-fill the /rules.cfg editor once
+        if (!rulesInit) loadRulesFile() // pre-fill the /rules.cfg editor once
         if (boot) boot.classList.add('off')
         if (loadbar) loadbar.classList.remove('on')
         LU()
@@ -2384,43 +2521,59 @@
       // when evSeq moved. Max 3 pages (16 events each) per tick, so a flood of blocks costs at
       // most 3 small requests instead of inflating every /stats.json.
       async function loadEvents() {
-        for (let page = 0; page < 3; page++) {
-          let d
-          try {
-            const r = await fetch('/events?since=' + evLast)
-            if (!r.ok) return
-            d = await r.json()
-          } catch (_) {
-            return
-          }
-          if (d.ev && d.ev.length) {
-            const a = state.ev.slice()
-            for (const e of d.ev) {
-              if (e.seq <= evLast) continue
-              a.unshift({
-                seq: e.seq,
-                host: e.host,
-                gaf: e.gaf,
-                cip: e.cip,
-                mac: e.mac,
-                name: e.name,
-                at: Date.now(),
-                n: e.n || 1,
-              })
+        if (evBusy) return
+        evBusy = true
+        try {
+          for (let page = 0; page < 3; page++) {
+            let d
+            try {
+              const r = await fetch('/events?since=' + evLast)
+              if (r.status === 401) {
+                unauth()
+                return
+              }
+              if (!r.ok) return
+              d = await r.json()
+            } catch (_) {
+              return
             }
-            if (a.length > 200) a.length = 200
-            state.ev = a
+            if (d.ev && d.ev.length) {
+              const a = state.ev.slice()
+              for (const e of d.ev) {
+                if (e.seq <= evLast) continue
+                a.unshift({
+                  seq: e.seq,
+                  host: e.host,
+                  gaf: e.gaf,
+                  cip: e.cip,
+                  mac: e.mac,
+                  name: e.name,
+                  at: Date.now(),
+                  n: e.n || 1,
+                })
+              }
+              if (a.length > 200) a.length = 200
+              state.ev = a
+            }
+            if (typeof d.last === 'number' && d.last > evLast) evLast = d.last
+            if (!d.more) break
           }
-          if (typeof d.last === 'number' && d.last > evLast) evLast = d.last
-          if (!d.more) break
+        } finally {
+          evBusy = false
         }
       }
       async function loadRulesFile() {
         state.rulesMsg = '…'
         try {
           const r = await fetch('/rules', { headers: CSRF_HDRS })
+          if (!r.ok) {
+            if (r.status === 401) unauth()
+            state.rulesMsg = r.status === 401 ? 'login required' : 'load failed (' + r.status + ')'
+            return
+          }
           state.rules = await r.text()
           state.rulesMsg = ''
+          rulesInit = 1
         } catch (_) {
           state.rulesMsg = 'load failed'
         }
@@ -2457,7 +2610,7 @@
       }, 2500)
       setTimeout(() => {
         const b = document.getElementById('boot')
-        if (b) b.classList.add('off')
+        if (b && started && !lastErr) b.classList.add('off')
       }, 8000) // safety: never hang on loading
     </script>
     <script

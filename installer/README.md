@@ -1,8 +1,17 @@
 # Web installer
 
+Hosted at **https://joaoeudes7.github.io/esp-adblock/** — rebuilt by
+`.github/workflows/pages.yml` on every push to `main`.
+
 Static, framework-free page that flashes the firmware over **Web Serial** (esptool-js) or
 **WebUSB** (CH340/CH341), then provisions Wi-Fi over the same cable using **Improv Wi-Fi
 Serial** — the protocol ESP Web Tools / Tasmota / ESPHome use.
+
+## Icons
+
+The icon is a ladybug drawn as an ESP32 dev board; favicons omit the chip text and buttons. `favicon.svg` wraps a PNG on a
+rounded square; `icon.svg` is the full-bleed version, matching `apple-touch-icon.png`, `icon-192.png`,
+`icon-512.png` and `docs/icon-512.png`. `favicon.ico` bundles 16/32/48.
 
 ## Build + serve
 
@@ -18,7 +27,7 @@ python3 tools/build_installer.py
 python3 -m http.server -d installer 8000     # -> http://localhost:8000/
 ```
 
-`installer/fw/` and `installer/manifest.json` are generated; only `index.html` is committed.
+`installer/fw/` and `installer/manifest.json` are generated (gitignored) and not committed.
 
 ## What the page does
 
@@ -41,8 +50,7 @@ python3 -m http.server -d installer 8000     # -> http://localhost:8000/
 Chromium-based desktop browser (Chrome/Edge/Opera) with Web Serial, or WebUSB for a CH340
 bridge. Firefox, Safari and mobile lack both. Serve over HTTPS or `localhost`.
 
-esptool-js 0.7.0 is **vendored** at `vendor/esptool-js.js` (no CDN at runtime — same
-supply-chain stance as the inlined Alpine in the dashboard). To update: download
+esptool-js 0.7.0 is **vendored** at `vendor/esptool-js.js` (no CDN at runtime). To update: download
 `bundle.js` from the npm release and replace that file.
 
 ## Manifest

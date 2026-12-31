@@ -66,9 +66,13 @@ const document = {
   body: { appendChild() {} },
 }
 const storage = () => ({ getItem: () => null, setItem() {}, removeItem() {} })
+let rulesStatus = 200
+let rulesBody = 'block ads.example\n'
+let statsSeq = 2
 const fetchStub = async (url) => {
-  if (url === '/stats.json') return { status: 200, ok: true, json: async () => STATS }
+  if (url === '/stats.json') return { status: 200, ok: true, json: async () => ({ ...STATS, evSeq: statsSeq }) }
   if (url.startsWith('/events?')) return { status: 200, ok: true, json: async () => EVENTS }
+  if (url === '/rules') return { status: rulesStatus, ok: rulesStatus === 200, text: async () => rulesBody }
   return { status: 200, ok: true, text: async () => '' }
 }
 
@@ -83,7 +87,7 @@ const factory = new Function(
   'setTimeout',
   'MutationObserver',
   'navigator',
-  `${src}\nreturn { state, load, fmt, fmtc }`,
+  `${src}\nreturn { state, load, loadRulesFile, fmt, fmtc }`,
 )
 const app = factory(
   { addEventListener() {} },
@@ -102,7 +106,7 @@ const app = factory(
 
 await app.load()
 await new Promise((r) => setImmediate(r))
-const { state, fmt, fmtc } = app
+const { state, loadRulesFile, fmt, fmtc } = app
 
 assert.equal(state.s.ip, '192.168.0.2', 'stats snapshot stored')
 assert.equal(state.conn, 'online', 'connection goes online on success')
@@ -162,5 +166,41 @@ assert.equal(state.statusText, 'Blocking active')
 assert.equal(fmt(1234), (1234).toLocaleString())
 assert.equal(fmtc(999), '999')
 assert.equal(fmtc(1500), '1.5k')
+assert.equal(fmtc(3000000000), '3B', 'counts > 2^31 must not wrap negative')
+
+// case-insensitive MAC filter & numeric IP sort
+state.s.clients.push({ ip: '10.0.0.10', mac: 'CC:DD', name: 'Phone', blocked: 1, allowed: 0, ps: 0 })
+state.qc = 'cc:dd'
+assert.deepEqual(
+  state.shownClients.map((c) => c.ip),
+  ['10.0.0.10'],
+  'filter matches uppercase MAC case-insensitively',
+)
+state.qc = ''
+state.setSort('ip')
+state.setSort('ip')
+assert.deepEqual(
+  state.shownClients.map((c) => c.ip),
+  ['10.0.0.2', '10.0.0.3', '10.0.0.10'],
+  'IP addresses sort numerically',
+)
+
+// loadRulesFile must not overwrite editor text on HTTP error
+assert.equal(state.rules, 'block ads.example\n', 'initial rules loaded')
+rulesStatus = 500
+rulesBody = '<html>error</html>'
+await loadRulesFile()
+assert.equal(state.rules, 'block ads.example\n', 'HTTP 500 must not overwrite rules editor')
+assert.match(state.rulesMsg, /load failed/)
+
+// evSeq moving backward (after /resetstats) clears stale events
+assert.equal(state.ev.length, 2)
+statsSeq = 0
+await app.load()
+assert.equal(state.ev.length, 0, 'stale events cleared when evSeq resets')
+
+// pct handles missing counts without NaN
+state.s = {}
+assert.equal(state.pct, 0)
 
 console.log('dashboard derived state: all assertions passed')

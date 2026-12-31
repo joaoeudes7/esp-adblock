@@ -4,6 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>ESP AdBlock — Web Installer</title>
+    <link rel="icon" type="image/png" href="favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="shortcut icon" href="favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+    <link rel="manifest" href="site.webmanifest" />
+    <meta name="theme-color" content="#0d1117" />
     <style>
       :root {
         --bg: #0d1117;
@@ -40,6 +46,7 @@
       }
       header {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 10px;
         background: var(--surface);
@@ -385,9 +392,9 @@
           <div class="row" style="margin-top: 14px">
             <button id="configure" disabled>Send config over USB</button>
             <span id="device" class="badge" hidden></span>
-            <span id="cfgstate" class="note" style="margin: 0"></span>
+            <span id="cfgstate" class="note" style="margin: 0" role="status" aria-live="polite"></span>
           </div>
-          <div id="result" class="result">
+          <div id="result" class="result" role="status" aria-live="polite">
             <div class="note" style="margin: 0">Wi-Fi connected. Open the dashboard:</div>
             <div>
               <a id="dashlink" target="_blank" rel="noopener"><b></b></a>
@@ -409,7 +416,7 @@
             image instead of using step 2, fill <span class="mono">config.env</span>, rebuild, then re-run
             <span class="mono">tools/build_installer.py</span>:
           </p>
-          <div class="mono" style="margin-top: 8px; line-height: 1.7">
+          <div class="mono" style="margin-top: 8px; line-height: 1.7; overflow-x: auto">
             cp config.env.example config.env &nbsp;# edit it<br />
             pio run -e esp8266 &amp;&amp; pio run -t buildfs -e esp8266<br />
             python3 tools/build_installer.py
@@ -646,8 +653,8 @@
             if (!this._p || this._p.cmd !== data[0]) return
             const strings = []
             let i = 2
-            const total = data[1]
-            while (i < 2 + total) {
+            const total = Math.min(2 + data[1], data.length)
+            while (i < total) {
               strings.push(dec.decode(new Uint8Array(data.slice(i + 1, i + 1 + data[i]))))
               i += data[i] + 1
             }
@@ -777,15 +784,15 @@
         textSaved = false
         const line = (v) => v && v.trim()
         const cfg = [
-          'ssid ' + line($('ssid').value),
-          'pass ' + $('pass').value,
-          'host ' + line($('host').value),
-          'ip ' + line($('ip').value),
-          'gw ' + line($('gw').value),
-          'dns ' + line($('dns').value),
+          ['ssid', line($('ssid').value)],
+          ['pass', $('pass').value],
+          ['host', line($('host').value)],
+          ['ip', line($('ip').value)],
+          ['gw', line($('gw').value)],
+          ['dns', line($('dns').value)],
         ]
-          .filter((l) => !l.endsWith(' '))
-          .map((l) => 'CFG ' + l)
+          .filter(([, v]) => v)
+          .map(([k, v]) => 'CFG ' + k + ' ' + v)
         cfg.push('CFG commit')
         const payload = enc.encode(cfg.join('\n') + '\n')
         const deadline = Date.now() + 40000
@@ -807,6 +814,7 @@
         scanBtn.disabled = true
         $('cfgstate').textContent = 'talking to the device…'
         $('result').style.display = 'none'
+        delete $('dashlink').dataset.ip
         try {
           const s = await openSession()
           const staticIp = $('ip').value.trim() || $('gw').value.trim() || $('dns').value.trim()
@@ -829,7 +837,11 @@
             $('cfgstate').textContent = 'Wi-Fi configured'
           }
           const ip = $('dashlink').dataset.ip || ''
-          const host = ($('host').value.trim() || 'esp-adblock').replace(/[^A-Za-z0-9._-]/g, '')
+          const host =
+            $('host')
+              .value.trim()
+              .replace(/\.local$/i, '')
+              .replace(/[^A-Za-z0-9._-]/g, '') || 'esp-adblock'
           const target = ip && /^\d+\.\d+\.\d+\.\d+$/.test(ip) ? 'http://' + ip + '/' : 'http://' + host + '.local/'
           $('dashlink').href = target
           $('dashlink').firstElementChild.textContent = target
@@ -841,8 +853,8 @@
         } finally {
           await closeSession()
           busy = false
-          cfgBtn.disabled = false
-          scanBtn.disabled = false
+          cfgBtn.disabled = !(HAS_SERIAL || HAS_USB)
+          scanBtn.disabled = !(HAS_SERIAL || HAS_USB)
         }
       }
 
@@ -859,7 +871,7 @@
           const list = $('ssidlist')
           list.innerHTML = ''
           const seen = new Set()
-          for (const [name, , secured] of nets.sort((a, b) => a[0].localeCompare(b[0]))) {
+          for (const [name, , secured] of nets.sort((a, b) => (a[0] || '').localeCompare(b[0] || ''))) {
             if (!name || seen.has(name)) continue // same SSID on several APs -> one entry
             seen.add(name)
             const o = document.createElement('option')
@@ -875,8 +887,8 @@
         } finally {
           await closeSession()
           busy = false
-          scanBtn.disabled = false
-          cfgBtn.disabled = false
+          scanBtn.disabled = !(HAS_SERIAL || HAS_USB)
+          cfgBtn.disabled = !(HAS_SERIAL || HAS_USB)
         }
       }
 
@@ -906,11 +918,15 @@
       const UNSUPPORTED = /ESP32-[SCHP]/
 
       async function loadManifest() {
+        let boardIds
         try {
           const r = await fetch('manifest.json', { cache: 'no-store' })
           if (!r.ok) throw new Error('HTTP ' + r.status)
           manifest = await r.json()
+          boardIds = manifest && manifest.boards ? Object.keys(manifest.boards) : []
+          if (!boardIds.length) throw new Error('no boards in manifest.json')
         } catch (e) {
+          manifest = null
           $('manifest-warn').hidden = false
           $('fwver').value = 'missing'
           log('manifest.json: ' + e.message, 'bad')
@@ -921,13 +937,10 @@
         for (const [id, b] of Object.entries(manifest.boards)) {
           select.append(new Option(b.label + (b.partial ? ' (no filesystem image)' : ''), id))
         }
-        select.value = manifest.boards[manifest.default] ? manifest.default : Object.keys(manifest.boards)[0]
+        select.value = manifest.boards[manifest.default] ? manifest.default : boardIds[0]
         $('fwver').value = manifest.version || 'dev'
         installBtn.disabled = !(HAS_SERIAL || HAS_USB)
-        log(
-          'installer ' + (manifest.version || 'dev') + ' ready — ' + Object.keys(manifest.boards).length + ' boards',
-          'ok',
-        )
+        log('installer ' + (manifest.version || 'dev') + ' ready — ' + boardIds.length + ' boards', 'ok')
       }
 
       async function sha256Hex(buf) {
@@ -1015,8 +1028,8 @@
           transport = null
           busy = false
           installBtn.disabled = !(HAS_SERIAL || HAS_USB) || !manifest
-          cfgBtn.disabled = false // never leave step 2 unreachable after a failure
-          scanBtn.disabled = false
+          cfgBtn.disabled = !(HAS_SERIAL || HAS_USB) // never leave step 2 unreachable after a failure
+          scanBtn.disabled = !(HAS_SERIAL || HAS_USB)
         }
       }
 
@@ -1028,7 +1041,6 @@
       } else {
         $('support').textContent = HAS_SERIAL ? 'Web Serial ready' : 'WebUSB ready'
         $('support').className = 'badge ok'
-        installBtn.disabled = false
         cfgBtn.disabled = false
         scanBtn.disabled = false
         if (HAS_SERIAL) {

@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <title>Blocked</title>
+    <link
+      rel="icon"
+      type="image/png"
+      href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAAflBMVEUsHhKcm5eikWFMIBHr7OxpUxbdpw1iZGHVDQ+hDQ729vKuiyKRcBX39vJ6i4u6w8j/zRY8R0F7gX22xL2Qf03Av7zGxb89P0P39vECAQD1FBfIyMjU1dUAAAC2t7JtAwQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4PKa8AAAAIHRSTlP/////8f//////Ev//lf/////////////+/////wD//+IQhvYAAAMTSURBVHjalVYJduMgDJXYsd2kndUshfvfciTwgpN2ZqrkObGlj74WhOH9faLvi1r/IeplaqZAl+ll/S8hyPQOdBlXL3g1wjR6IWOYLvZrCnm8zSFdeE0TvD/wsXa8A/vAiig9BgcDKYTHOCZ4Cng0AnwKHLYIRDlJHVZ4EkKxE9izow+zpNWaS8mr0kcCUO8LHv5xEXu6hIZAAlrscYnlWO4kLIzoC1o2B6DvlqNMqvUZoGaDjWTQC31Y6G9zboT6AEAumKcNQXdhWoF9lMHBEwAbeXKwdEDAvwDmxIQCsZfEH1oggQzS/JkHoX7ymhn64pDZX1LiEw9ojLCdtg3nrxXG4IcAWul1bpbY64ANN7+OSVov3WWldzJcRDovr/2790Nme+dd9HCag4/0iBE5XQFlngVUR7YuuhPQbiDWNzHPZQTcZ2N0jdBsBlI1eqYVqzZmTicgU1e81cgAySbYxW5wiFFaNLPaAZzoImOMrnpCScCcSDLS3xh9daSSRZgfagNQogsQ3cjiwwKYmqBcgm8PSSlLLwdwqxjESr4r64jVAQDJdGKsHAYKM98ZkJYZFbjaAibd4SGjpAYkF5w272DFeckrKE37hiKAFhzr9OihrcIVifL7moRWoH5xiT1ngxaTA4CC1i21nDhKMBc8bXWQtIz3TXPxoHv1ms7ZoXCyZ6hVjgG5yQaQXefkCVAEOBwQwKIlQdsBTJW0TqoBwLbOyW8dcPReA9ykc5wmeaFE0bqK5SNAunnPfT4CrPP8JC/wDIAlA7Wx92PQVGgf6028clqXA8CFC/pV3JoaBwBVmvJMPcWbUp4eGG9pq/+mZtrG9raBLG2GO08HuHhYeMzQ4zttottlxymolsYGrqV5sH07sIdEAKQF4WFPF8g84dQq2rjL3Bl98NHMLWuCY0/vE4R+kzGpz6IDYPenh9l4ZG3z24adUhvFYtub+5E1jaOvjwbcg8Y+UMbBNx67ZdlOFAqoJXWjncRSxmN3P9iLHiaiCMMBqsR+wvHBfrw64OWIzZcXgk3XXh2+/HLy1defP3VRq+/MbxOBAAAAAElFTkSuQmCC"
+    />
+    <meta name="theme-color" content="#0d1117" />
     <style>
       :root {
         --bg: #0d1117;
@@ -113,7 +119,7 @@
     </style>
   </head>
   <body>
-    <div class="card">
+    <main class="card">
       <div class="icon" aria-hidden="true">
         <svg
           viewBox="0 0 24 24"
@@ -141,7 +147,7 @@
         “Allow” keeps the site unblocked until you remove it. “Continue for 5 minutes” unblocks it temporarily.
       </p>
       <p class="fine">Managed by <a href="http://{{ESP}}/">ESP ADBlock</a></p>
-    </div>
+    </main>
     <script>
       function allow(secs) {
         var m = document.getElementById('m'),
@@ -159,7 +165,7 @@
                 location.reload()
               }, 12000)
             } else {
-              m.textContent = 'Could not allow it. Try again.'
+              m.textContent = 'Could not allow it (' + r.status + '). Try again.'
               bb.disabled = tb.disabled = false
             }
           })
