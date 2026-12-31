@@ -106,6 +106,7 @@
         border-color: var(--warn-line);
         color: var(--warn-ink);
         font-size: 13px;
+        margin-bottom: 22px; /* same rhythm as the sections below */
       }
       .note {
         color: var(--muted);
@@ -196,13 +197,22 @@
           grid-template-columns: 1fr;
         }
       }
+      input[type='checkbox'] {
+        accent-color: #3fb950;
+      }
+      @media (max-width: 440px) {
+        header .sub {
+          display: none; /* keeps the status badge on the title row */
+        }
+      }
       #log {
         background: #0a0e13;
         border: 1px solid var(--line);
         border-radius: 8px;
         padding: 10px;
         margin-top: 12px;
-        height: 180px;
+        min-height: 64px;
+        max-height: 220px;
         overflow: auto;
         font:
           12px/1.45 ui-monospace,
@@ -286,6 +296,7 @@
   </head>
   <body>
     <header>
+      <img src="favicon.svg" alt="" width="28" height="28" />
       <h1>ESP AdBlock</h1>
       <span class="sub">Web Installer</span>
       <span class="spacer"></span>

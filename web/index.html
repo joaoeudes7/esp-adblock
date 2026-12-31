@@ -78,6 +78,9 @@
         border-bottom: 1px solid var(--line);
       }
       header h1 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
         margin: 0;
         font-size: 16px;
         font-weight: 650;
@@ -365,7 +368,7 @@
         background: #ea4335;
       } /* Google blue */
       .gbar .s1 {
-        background: #000;
+        background: #c7ccd4;
       } /* Apple gray */
       .gbar .s2 {
         background: #0866ff;
@@ -858,6 +861,27 @@
         }
       }
       @media (max-width: 640px) {
+        header .sub {
+          display: none; /* the IP is shown large right below */
+        }
+        .status .spacer {
+          flex-basis: 100%;
+          height: 0;
+        }
+        .status #pausedurwrap {
+          flex: 1;
+        }
+        .status #pausedur {
+          flex: 1;
+          min-width: 0;
+        }
+        .lead .ip b {
+          flex-basis: 100%;
+        }
+        .lead .ip .btnico {
+          flex: 1;
+          justify-content: center;
+        }
         header {
           padding: 10px 12px;
           gap: 6px;
@@ -942,7 +966,15 @@
     </svg>
     <div id="loadbar" class="on" aria-hidden="true"></div>
     <header>
-      <h1><i data-lucide="shield-check" aria-hidden="true"></i> ESP ADBlock</h1>
+      <h1>
+        <img
+          src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAAflBMVEUsHhKcm5eikWFMIBHr7OxpUxbdpw1iZGHVDQ+hDQ729vKuiyKRcBX39vJ6i4u6w8j/zRY8R0F7gX22xL2Qf03Av7zGxb89P0P39vECAQD1FBfIyMjU1dUAAAC2t7JtAwQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4PKa8AAAAIHRSTlP/////8f//////Ev//lf/////////////+/////wD//+IQhvYAAAMTSURBVHjalVYJduMgDJXYsd2kndUshfvfciTwgpN2ZqrkObGlj74WhOH9faLvi1r/IeplaqZAl+ll/S8hyPQOdBlXL3g1wjR6IWOYLvZrCnm8zSFdeE0TvD/wsXa8A/vAiig9BgcDKYTHOCZ4Cng0AnwKHLYIRDlJHVZ4EkKxE9izow+zpNWaS8mr0kcCUO8LHv5xEXu6hIZAAlrscYnlWO4kLIzoC1o2B6DvlqNMqvUZoGaDjWTQC31Y6G9zboT6AEAumKcNQXdhWoF9lMHBEwAbeXKwdEDAvwDmxIQCsZfEH1oggQzS/JkHoX7ymhn64pDZX1LiEw9ojLCdtg3nrxXG4IcAWul1bpbY64ANN7+OSVov3WWldzJcRDovr/2790Nme+dd9HCag4/0iBE5XQFlngVUR7YuuhPQbiDWNzHPZQTcZ2N0jdBsBlI1eqYVqzZmTicgU1e81cgAySbYxW5wiFFaNLPaAZzoImOMrnpCScCcSDLS3xh9daSSRZgfagNQogsQ3cjiwwKYmqBcgm8PSSlLLwdwqxjESr4r64jVAQDJdGKsHAYKM98ZkJYZFbjaAibd4SGjpAYkF5w272DFeckrKE37hiKAFhzr9OihrcIVifL7moRWoH5xiT1ngxaTA4CC1i21nDhKMBc8bXWQtIz3TXPxoHv1ms7ZoXCyZ6hVjgG5yQaQXefkCVAEOBwQwKIlQdsBTJW0TqoBwLbOyW8dcPReA9ykc5wmeaFE0bqK5SNAunnPfT4CrPP8JC/wDIAlA7Wx92PQVGgf6028clqXA8CFC/pV3JoaBwBVmvJMPcWbUp4eGG9pq/+mZtrG9raBLG2GO08HuHhYeMzQ4zttottlxymolsYGrqV5sH07sIdEAKQF4WFPF8g84dQq2rjL3Bl98NHMLWuCY0/vE4R+kzGpz6IDYPenh9l4ZG3z24adUhvFYtub+5E1jaOvjwbcg8Y+UMbBNx67ZdlOFAqoJXWjncRSxmN3P9iLHiaiCMMBqsR+wvHBfrw64OWIzZcXgk3XXh2+/HLy1defP3VRq+/MbxOBAAAAAElFTkSuQmCC"
+          alt=""
+          width="28"
+          height="28"
+        />
+        ESP ADBlock
+      </h1>
       <span class="sub" id="host" x-text="s ? '@ '+s.ip : ''"></span>
       <span class="spacer"></span>
       <span class="badge" id="ver" x-text="s && s.ver ? 'v'+s.ver : ''"></span>
